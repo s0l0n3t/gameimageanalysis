@@ -4,14 +4,24 @@
  */
 package view;
 
+import business.captureGameWindow;
+import model.GameRegion;
 import view.theme.Theme;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
 
 /**
  *
  * @author Administrator
  */
 public class uidesigntest extends javax.swing.JFrame {
-    
+
+    private final captureGameWindow capture = new captureGameWindow();
+    /** Yakalanan görüntünün gösterildiği label (imagePanel içinde) */
+    private final JLabel capturedImageLabel = new JLabel();
+
     /**
      * Creates new form uidesigntest
      */
@@ -24,13 +34,41 @@ public class uidesigntest extends javax.swing.JFrame {
         // Yalnızca küçültme ve kapatma butonları kalsın
         getRootPane().putClientProperty("JRootPane.titleBarShowMaximize", false);
 
+        imagePanel.setLayout(new BorderLayout());
+        imagePanel.add(capturedImageLabel, BorderLayout.CENTER);
+
         applyTheme();
+    }
+
+    /** Envanteri arka planda yakalar ve imagePanel'de gösterir */
+    private void captureInventory() {
+        testBtn.setEnabled(false);
+        new SwingWorker<BufferedImage, Void>() {
+            @Override
+            protected BufferedImage doInBackground() throws Exception {
+                return capture.capture(GameRegion.INVENTORY_BAG);
+            }
+
+            @Override
+            protected void done() {
+                testBtn.setEnabled(true);
+                toFront();
+                try {
+                    capturedImageLabel.setIcon(new ImageIcon(get()));
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
+                            "Yakalama hatası", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 
     /** Renk ve yazı tipleri view.theme.Theme sınıfından gelir. */
     private void applyTheme() {
         Theme.styleHeader(jPanel1);
         Theme.styleAppTitle(upperlblfirst);
+        Theme.styleHeader(imagePanel);
         Theme.styleSecondary(upperlblsecond);
         Theme.styleBadge(upperlblstatus, Theme.FAILED_BG, Theme.FAILED_FG);
         Theme.addStatusDot(upperlblstatus, Theme.FAILED_DOT);
@@ -50,9 +88,11 @@ public class uidesigntest extends javax.swing.JFrame {
         upperlblsecond = new javax.swing.JLabel();
         upperlblstatus = new javax.swing.JLabel();
         titleButtons = new javax.swing.JPanel();
+        imagePanel = new javax.swing.JPanel();
+        testBtn = new javax.swing.JButton();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
-        setPreferredSize(new java.awt.Dimension(1000, 600));
+        setPreferredSize(new java.awt.Dimension(1000, 700));
 
         jPanel1.setPreferredSize(new java.awt.Dimension(1000, 50));
 
@@ -103,24 +143,60 @@ public class uidesigntest extends javax.swing.JFrame {
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
 
+        imagePanel.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
+        imagePanel.setPreferredSize(new java.awt.Dimension(400, 600));
+
+        javax.swing.GroupLayout imagePanelLayout = new javax.swing.GroupLayout(imagePanel);
+        imagePanel.setLayout(imagePanelLayout);
+        imagePanelLayout.setHorizontalGroup(
+            imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGap(0, 344, Short.MAX_VALUE)
+        );
+        imagePanelLayout.setVerticalGroup(
+            imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGap(0, 395, Short.MAX_VALUE)
+        );
+
+        testBtn.setLabel("Confirm");
+        testBtn.addActionListener(this::testBtnActionPerformed);
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, 715, Short.MAX_VALUE)
+            .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+            .addGroup(layout.createSequentialGroup()
+                .addGap(39, 39, 39)
+                .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, 350, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(88, 88, 88)
+                .addComponent(testBtn)
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(0, 538, Short.MAX_VALUE))
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(layout.createSequentialGroup()
+                        .addGap(36, 36, 36)
+                        .addComponent(testBtn))
+                    .addGroup(layout.createSequentialGroup()
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, 401, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                .addGap(0, 199, Short.MAX_VALUE))
         );
 
         pack();
     }// </editor-fold>//GEN-END:initComponents
 
+    private void testBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_testBtnActionPerformed
+        captureInventory();
+    }//GEN-LAST:event_testBtnActionPerformed
+
     // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JPanel imagePanel;
     private javax.swing.JPanel jPanel1;
+    private javax.swing.JButton testBtn;
     private javax.swing.JPanel titleButtons;
     private javax.swing.JLabel upperlblfirst;
     private javax.swing.JLabel upperlblsecond;

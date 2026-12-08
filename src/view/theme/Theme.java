@@ -18,9 +18,9 @@ public final class Theme {
     // Renkler — zemin ve yüzeyler
     // ------------------------------------------------------------------
     /** Pencerenin genel zemin rengi */
-    public static final Color WINDOW_BG = new Color(0xECECEC);
+    public static final Color WINDOW_BG = Color.decode("#CBCDCB");
     /** Üst bar (başlık çubuğu) zemin rengi */
-    public static final Color HEADER_BG = new Color(0xF7F7F7);
+    public static final Color HEADER_BG = Color.decode("#DCE5E1");
     /** Kart / panel yüzeyi */
     public static final Color SURFACE_BG = new Color(0xFAFAFA);
     /** Ayırıcı çizgiler ve kart kenarlıkları */
