@@ -5,9 +5,14 @@
 package view;
 
 import business.captureGameWindow;
+import business.goldReader;
 import business.itemSlotClassifier;
+import business.panelGuard;
+import business.panelStateDetector;
+import business.panelWarning;
 import business.slotCountReader;
 import business.inventoryAnalyzer;
+import model.GamePanel;
 import model.InventoryObject;
 import model.SlotGrid;
 import view.theme.Theme;
@@ -20,10 +25,13 @@ import java.util.List;
  *
  * @author Administrator
  */
-public class uidesigntest extends javax.swing.JFrame {
+public class uidesigntest extends javax.swing.JFrame implements panelWarning {
 
-    private final inventoryAnalyzer analyzer =
-            new inventoryAnalyzer(new captureGameWindow(), new itemSlotClassifier());
+    private final captureGameWindow capture = new captureGameWindow();
+    private final panelStateDetector panelDetector = new panelStateDetector(capture);
+    private final panelGuard panelGuard = new panelGuard(panelDetector, this);
+    private final inventoryAnalyzer analyzer = new inventoryAnalyzer(capture, new itemSlotClassifier());
+    private final goldReader goldReader = new goldReader(capture);
     /** Envanter listesi (imagePanel içinde) */
     private final DefaultListModel<String> inventoryListModel = new DefaultListModel<>();
     private final JList<String> inventoryList = new JList<>(inventoryListModel);
@@ -47,12 +55,22 @@ public class uidesigntest extends javax.swing.JFrame {
         applyTheme();
     }
 
-    /** Envanteri arka planda yakalayıp analiz eder, sonucu imagePanel'de listeler */
+    /**
+     * Envanter açıksa arka planda analiz edip sonucu imagePanel'de listeler;
+     * kapalıysa uyarı {@link #panelClosed(GamePanel)} ile verilir.
+     */
     private void analyzeInventory() {
         testBtn.setEnabled(false);
         new SwingWorker<List<InventoryObject>, Void>() {
+            /** Envanterdeki para; yalnızca envanter açıkken okunur */
+            private long gold;
+
             @Override
             protected List<InventoryObject> doInBackground() throws Exception {
+                if (!panelGuard.requireOpen(GamePanel.INVENTORY)) {
+                    return null; // uyarı panelGuard tarafından verildi
+                }
+                gold = goldReader.read();
                 return analyzer.analyze(SlotGrid.INVENTORY_BAG);
             }
 
@@ -61,7 +79,10 @@ public class uidesigntest extends javax.swing.JFrame {
                 testBtn.setEnabled(true);
                 toFront();
                 try {
-                    showInventory(SlotGrid.INVENTORY_BAG, get());
+                    List<InventoryObject> slots = get();
+                    if (slots != null) {
+                        showInventory(SlotGrid.INVENTORY_BAG, slots, gold);
+                    }
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
@@ -71,9 +92,24 @@ public class uidesigntest extends javax.swing.JFrame {
         }.execute();
     }
 
-    /** Her slotu "Slot n (satır, sütun): içerik" olarak listeler */
-    private void showInventory(SlotGrid grid, List<InventoryObject> slots) {
+    /**
+     * Panel kapalı uyarısı: şimdilik imagePanel listesine yazılır.
+     * Arka plandan çağrıldığı için gösterim arayüz thread'ine aktarılır.
+     */
+    @Override
+    public void panelClosed(GamePanel panel) {
+        SwingUtilities.invokeLater(() -> {
+            inventoryListModel.clear();
+            inventoryListModel.addElement("Envanter: kapalı");
+            inventoryListModel.addElement("Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar deneyin.");
+        });
+    }
+
+    /** Parayı ve her slotu "Slot n (satır, sütun): içerik" olarak listeler */
+    private void showInventory(SlotGrid grid, List<InventoryObject> slots, long gold) {
         inventoryListModel.clear();
+        inventoryListModel.addElement("Envanter: açık");
+        inventoryListModel.addElement("Para: " + (gold == goldReader.UNREADABLE ? "?" : String.format("%,d", gold)));
         for (int i = 0; i < slots.size(); i++) {
             inventoryListModel.addElement(String.format("Slot %d (%d, %d): %s",
                     i + 1, grid.rowOf(i) + 1, grid.columnOf(i) + 1, describe(slots.get(i))));
@@ -173,6 +209,7 @@ public class uidesigntest extends javax.swing.JFrame {
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
 
+        imagePanel.setBorder(new javax.swing.border.SoftBevelBorder(javax.swing.border.BevelBorder.RAISED));
         imagePanel.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
         imagePanel.setPreferredSize(new java.awt.Dimension(400, 600));
 

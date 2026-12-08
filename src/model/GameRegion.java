@@ -20,7 +20,21 @@ public enum GameRegion {
      * INVENTORY içinde (18, 271) noktasında, sağında 24 piksel boşluk var:
      * sağa uzaklık = 0 + 24, üste uzaklık = 81 + 271
      */
-    INVENTORY_BAG(345, 264, Anchor.TOP_RIGHT, 0 + 24, 81 + 271);
+    INVENTORY_BAG(345, 264, Anchor.TOP_RIGHT, 0 + 24, 81 + 271),
+
+    /**
+     * Envanterin "Inventory" yazılı başlık çubuğu; envanterin açık olduğunu gösteren sabit işaret.
+     * INVENTORY içinde (100, 14) noktasında, 180x20:
+     * sağa uzaklık = 0 + (387 - 100 - 180), üste uzaklık = 81 + 14
+     */
+    INVENTORY_TITLE(180, 20, Anchor.TOP_RIGHT, 0 + 107, 81 + 14),
+
+    /**
+     * Envanterdeki para (sarı rakamlar) alanı; yazı sağa yaslı, sayı büyüdükçe sola uzar.
+     * INVENTORY içinde (62, 301) noktasında, 92x11:
+     * sağa uzaklık = 0 + (387 - 62 - 92), üste uzaklık = 81 + 301
+     */
+    INVENTORY_GOLD(92, 11, Anchor.TOP_RIGHT, 0 + 233, 81 + 301);
 
     /** Bölgenin konumlandığı köşe */
     public enum Anchor {

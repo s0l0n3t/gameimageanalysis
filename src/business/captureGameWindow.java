@@ -4,7 +4,6 @@ import com.sun.jna.Native;
 import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.WinDef;
-import com.sun.jna.platform.win32.WinUser;
 import com.sun.jna.win32.W32APIOptions;
 import model.GameRegion;
 
@@ -21,12 +20,20 @@ public class captureGameWindow {
     private static final String GAME_WINDOW_TITLE = "knight online";
     /** Pencerenin öne gelip çizilmesi için beklenen süre */
     private static final int FOCUS_DELAY_MS = 500;
+    /** Simge durumundan açılan pencerenin çizim alanının oluşması için en uzun bekleme */
+    private static final int RESTORE_TIMEOUT_MS = 3000;
+    /** Bekleme sırasında pencere durumunun yeniden sorgulanma aralığı */
+    private static final int POLL_INTERVAL_MS = 50;
+    /** Windows'un daha yüksek yetkili pencereye erişimi reddettiğinde döndürdüğü hata kodu */
+    private static final int ERROR_ACCESS_DENIED = 5;
 
     /** jna-platform'daki User32'de bulunmayan fonksiyonlar */
     private interface User32Ext extends User32 {
         User32Ext INSTANCE = Native.load("user32", User32Ext.class, W32APIOptions.DEFAULT_OPTIONS);
 
         boolean ClientToScreen(WinDef.HWND hWnd, WinDef.POINT lpPoint);
+
+        boolean IsIconic(WinDef.HWND hWnd);
     }
 
     /**
@@ -49,18 +56,59 @@ public class captureGameWindow {
     }
 
     /**
-     * Oyunu öne getirir ve gerçekten önde olduğunu doğrular.
+     * Oyunu öne getirir ve gerçekten önde ve çizilebilir olduğunu doğrular.
+     * Simge durumundaki (görev çubuğuna küçültülmüş, örn. "masaüstünü göster" sonrası) pencerenin
+     * çizim alanı Windows tarafından 0x0 bildirilir; bu yüzden önce geri açılır ve çizim alanı
+     * oluşana kadar beklenir.
      * Windows, başka bir uygulamanın pencereyi öne almasını her zaman kabul etmez (foreground lock);
      * bu yüzden o an öndeki pencerenin giriş kuyruğuna geçici olarak bağlanılır.
      * Oyun yine de öne gelmezse yanlış bir görüntüyü analiz etmemek için hata fırlatılır.
      */
     private static void bringToFront(WinDef.HWND hwnd) throws InterruptedException {
-        WinUser.WINDOWPLACEMENT placement = new WinUser.WINDOWPLACEMENT();
-        User32.INSTANCE.GetWindowPlacement(hwnd, placement);
-        if (placement.showCmd == User32.SW_SHOWMINIMIZED) {
-            User32.INSTANCE.ShowWindow(hwnd, User32.SW_RESTORE);
+        if (isReady(hwnd)) {
+            return; // zaten önde ve çizili: beklemeye gerek yok
+        }
+        if (User32Ext.INSTANCE.IsIconic(hwnd)) {
+            restore(hwnd);
+        }
+        if (!hwnd.equals(User32.INSTANCE.GetForegroundWindow())) {
+            setForeground(hwnd);
         }
 
+        long deadline = System.currentTimeMillis() + RESTORE_TIMEOUT_MS;
+        while (!isReady(hwnd) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(POLL_INTERVAL_MS);
+        }
+        if (User32Ext.INSTANCE.IsIconic(hwnd) || getClientArea(hwnd).isEmpty()) {
+            throw new IllegalStateException("Oyun penceresi simge durumundan açılamadı; oyunu görev çubuğundan açıp tekrar deneyin");
+        }
+        if (!hwnd.equals(User32.INSTANCE.GetForegroundWindow())) {
+            throw new IllegalStateException("Oyun penceresi öne getirilemedi; oyunu bir kez tıklayıp tekrar deneyin");
+        }
+        Thread.sleep(FOCUS_DELAY_MS); // oyunun yeni karesini çizmesi için
+    }
+
+    /** Pencere önde, simge durumunda değil ve çizim alanı oluşmuş mu */
+    private static boolean isReady(WinDef.HWND hwnd) {
+        return hwnd.equals(User32.INSTANCE.GetForegroundWindow())
+                && !User32Ext.INSTANCE.IsIconic(hwnd)
+                && !getClientArea(hwnd).isEmpty();
+    }
+
+    /**
+     * Simge durumundaki pencereyi geri açar.
+     * Oyun yönetici olarak çalışıyorsa Windows, daha düşük yetkili bu uygulamanın isteğini reddeder.
+     */
+    private static void restore(WinDef.HWND hwnd) {
+        Kernel32.INSTANCE.SetLastError(0);
+        User32.INSTANCE.ShowWindow(hwnd, User32.SW_RESTORE);
+        if (Kernel32.INSTANCE.GetLastError() == ERROR_ACCESS_DENIED) {
+            throw new IllegalStateException("Oyun yönetici olarak çalıştığı için simge durumundan açılamıyor; "
+                    + "oyunu görev çubuğundan açın ya da bu uygulamayı da yönetici olarak çalıştırın");
+        }
+    }
+
+    private static void setForeground(WinDef.HWND hwnd) {
         WinDef.HWND foreground = User32.INSTANCE.GetForegroundWindow();
         WinDef.DWORD ownThread = new WinDef.DWORD(Kernel32.INSTANCE.GetCurrentThreadId());
         WinDef.DWORD foregroundThread = new WinDef.DWORD(
@@ -74,11 +122,6 @@ public class captureGameWindow {
             if (attached) {
                 User32.INSTANCE.AttachThreadInput(ownThread, foregroundThread, false);
             }
-        }
-        Thread.sleep(FOCUS_DELAY_MS);
-
-        if (!hwnd.equals(User32.INSTANCE.GetForegroundWindow())) {
-            throw new IllegalStateException("Oyun penceresi öne getirilemedi; oyunu bir kez tıklayıp tekrar deneyin");
         }
     }
 

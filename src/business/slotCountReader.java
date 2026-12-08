@@ -103,7 +103,10 @@ public class slotCountReader {
             while (x < TEXT_END_X && columnHasText(image, x)) {
                 x++;
             }
-            glyphs.add(readGlyph(image, start, x - start));
+            // Bitişik yazılmış rakamlar (ör. "29") arada boş sütun bırakmaz: rakam genişliğinde bölünür
+            for (int glyphStart = start; glyphStart < x; glyphStart += DIGIT_WIDTH) {
+                glyphs.add(readGlyph(image, glyphStart, Math.min(DIGIT_WIDTH, x - glyphStart)));
+            }
             gap = 0;
         }
         return glyphs;
