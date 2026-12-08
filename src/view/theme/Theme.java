@@ -24,7 +24,7 @@ public final class Theme {
     /** Kart / panel yüzeyi */
     public static final Color SURFACE_BG = new Color(0xFAFAFA);
     /** Ayırıcı çizgiler ve kart kenarlıkları */
-    public static final Color BORDER = new Color(0xDCDCDC);
+    public static final Color BORDER = Color.decode("#B6B9B6");
 
     // ------------------------------------------------------------------
     // Renkler — yazı
@@ -77,6 +77,12 @@ public final class Theme {
     public static final int DOT_SIZE = 8;
     /** Durum noktası ile yazı arasındaki boşluk */
     public static final int DOT_GAP = 5;
+    /** Kart köşe yuvarlaklığı (çap) */
+    public static final int CARD_ARC = 14;
+    /** Kart gölgesinin dışa taşma genişliği */
+    public static final int CARD_SHADOW_SIZE = 1;
+    /** Kart gölge rengi (alfa = gölgenin koyuluğu) */
+    public static final Color CARD_SHADOW = new Color(0, 0, 0, 70);
 
     // ------------------------------------------------------------------
     // Kurulum
@@ -124,6 +130,24 @@ public final class Theme {
         label.putClientProperty("FlatLaf.style", "arc: 999; border: "
                 + BADGE_PADDING.top + "," + BADGE_PADDING.left + ","
                 + BADGE_PADDING.bottom + "," + BADGE_PADDING.right);
+    }
+
+    /** Köşeleri yuvarlak, hafif gölgeli kart (içerik paneli) */
+    public static void styleCard(JPanel panel) {
+        panel.setOpaque(false); // zemini RoundedShadowBorder yuvarlak olarak çizer
+        panel.setBackground(SURFACE_BG);
+        panel.setBorder(new RoundedShadowBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_SHADOW, BORDER));
+    }
+
+    /** Kart içinde kullanılan, zemini saydam liste ve kaydırma alanı */
+    public static void styleCardList(JList<?> list, JScrollPane scrollPane) {
+        list.setOpaque(false);
+        list.setFont(FONT_BODY);
+        list.setForeground(TEXT_PRIMARY);
+        ((JComponent) list.getCellRenderer()).setOpaque(false);
+        scrollPane.setOpaque(false);
+        scrollPane.getViewport().setOpaque(false);
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
     }
 
     /** Label'ın yazısının soluna renkli, yuvarlak bir durum noktası (●) ekler */

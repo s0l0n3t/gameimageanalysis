@@ -5,12 +5,16 @@
 package view;
 
 import business.captureGameWindow;
-import model.GameRegion;
+import business.itemSlotClassifier;
+import business.slotCountReader;
+import business.inventoryAnalyzer;
+import model.InventoryObject;
+import model.SlotGrid;
 import view.theme.Theme;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.image.BufferedImage;
+import java.util.List;
 
 /**
  *
@@ -18,9 +22,12 @@ import java.awt.image.BufferedImage;
  */
 public class uidesigntest extends javax.swing.JFrame {
 
-    private final captureGameWindow capture = new captureGameWindow();
-    /** Yakalanan görüntünün gösterildiği label (imagePanel içinde) */
-    private final JLabel capturedImageLabel = new JLabel();
+    private final inventoryAnalyzer analyzer =
+            new inventoryAnalyzer(new captureGameWindow(), new itemSlotClassifier());
+    /** Envanter listesi (imagePanel içinde) */
+    private final DefaultListModel<String> inventoryListModel = new DefaultListModel<>();
+    private final JList<String> inventoryList = new JList<>(inventoryListModel);
+    private final JScrollPane inventoryScroll = new JScrollPane(inventoryList);
 
     /**
      * Creates new form uidesigntest
@@ -35,18 +42,18 @@ public class uidesigntest extends javax.swing.JFrame {
         getRootPane().putClientProperty("JRootPane.titleBarShowMaximize", false);
 
         imagePanel.setLayout(new BorderLayout());
-        imagePanel.add(capturedImageLabel, BorderLayout.CENTER);
+        imagePanel.add(inventoryScroll, BorderLayout.CENTER);
 
         applyTheme();
     }
 
-    /** Envanteri arka planda yakalar ve imagePanel'de gösterir */
-    private void captureInventory() {
+    /** Envanteri arka planda yakalayıp analiz eder, sonucu imagePanel'de listeler */
+    private void analyzeInventory() {
         testBtn.setEnabled(false);
-        new SwingWorker<BufferedImage, Void>() {
+        new SwingWorker<List<InventoryObject>, Void>() {
             @Override
-            protected BufferedImage doInBackground() throws Exception {
-                return capture.capture(GameRegion.INVENTORY_BAG);
+            protected List<InventoryObject> doInBackground() throws Exception {
+                return analyzer.analyze(SlotGrid.INVENTORY_BAG);
             }
 
             @Override
@@ -54,7 +61,7 @@ public class uidesigntest extends javax.swing.JFrame {
                 testBtn.setEnabled(true);
                 toFront();
                 try {
-                    capturedImageLabel.setIcon(new ImageIcon(get()));
+                    showInventory(SlotGrid.INVENTORY_BAG, get());
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
@@ -64,11 +71,34 @@ public class uidesigntest extends javax.swing.JFrame {
         }.execute();
     }
 
+    /** Her slotu "Slot n (satır, sütun): içerik" olarak listeler */
+    private void showInventory(SlotGrid grid, List<InventoryObject> slots) {
+        inventoryListModel.clear();
+        for (int i = 0; i < slots.size(); i++) {
+            inventoryListModel.addElement(String.format("Slot %d (%d, %d): %s",
+                    i + 1, grid.rowOf(i) + 1, grid.columnOf(i) + 1, describe(slots.get(i))));
+        }
+    }
+
+    /** space: boş, item: tanınmayan eşya, diğerleri: "BUS x7" gibi eşya adı ve adedi */
+    private static String describe(InventoryObject slot) {
+        switch (slot.getStatus()) {
+            case BLANK:
+                return "space";
+            case ITEM:
+                return "item";
+            default:
+                String count = slot.getCount() == slotCountReader.UNREADABLE ? "?" : String.valueOf(slot.getCount());
+                return slot.getStatus().name() + " x" + count;
+        }
+    }
+
     /** Renk ve yazı tipleri view.theme.Theme sınıfından gelir. */
     private void applyTheme() {
         Theme.styleHeader(jPanel1);
         Theme.styleAppTitle(upperlblfirst);
-        Theme.styleHeader(imagePanel);
+        Theme.styleCard(imagePanel);
+        Theme.styleCardList(inventoryList, inventoryScroll);
         Theme.styleSecondary(upperlblsecond);
         Theme.styleBadge(upperlblstatus, Theme.FAILED_BG, Theme.FAILED_FG);
         Theme.addStatusDot(upperlblstatus, Theme.FAILED_DOT);
@@ -190,7 +220,7 @@ public class uidesigntest extends javax.swing.JFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void testBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_testBtnActionPerformed
-        captureInventory();
+        analyzeInventory();
     }//GEN-LAST:event_testBtnActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables

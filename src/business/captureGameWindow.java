@@ -1,6 +1,7 @@
 package business;
 
 import com.sun.jna.Native;
+import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.WinDef;
 import com.sun.jna.platform.win32.WinUser;
@@ -47,14 +48,38 @@ public class captureGameWindow {
         return new Robot().createScreenCapture(toRobotCoordinates(area));
     }
 
+    /**
+     * Oyunu öne getirir ve gerçekten önde olduğunu doğrular.
+     * Windows, başka bir uygulamanın pencereyi öne almasını her zaman kabul etmez (foreground lock);
+     * bu yüzden o an öndeki pencerenin giriş kuyruğuna geçici olarak bağlanılır.
+     * Oyun yine de öne gelmezse yanlış bir görüntüyü analiz etmemek için hata fırlatılır.
+     */
     private static void bringToFront(WinDef.HWND hwnd) throws InterruptedException {
         WinUser.WINDOWPLACEMENT placement = new WinUser.WINDOWPLACEMENT();
         User32.INSTANCE.GetWindowPlacement(hwnd, placement);
         if (placement.showCmd == User32.SW_SHOWMINIMIZED) {
             User32.INSTANCE.ShowWindow(hwnd, User32.SW_RESTORE);
         }
-        User32.INSTANCE.SetForegroundWindow(hwnd);
+
+        WinDef.HWND foreground = User32.INSTANCE.GetForegroundWindow();
+        WinDef.DWORD ownThread = new WinDef.DWORD(Kernel32.INSTANCE.GetCurrentThreadId());
+        WinDef.DWORD foregroundThread = new WinDef.DWORD(
+                User32.INSTANCE.GetWindowThreadProcessId(foreground, null));
+        boolean attached = !ownThread.equals(foregroundThread)
+                && User32.INSTANCE.AttachThreadInput(ownThread, foregroundThread, true);
+        try {
+            User32.INSTANCE.BringWindowToTop(hwnd);
+            User32.INSTANCE.SetForegroundWindow(hwnd);
+        } finally {
+            if (attached) {
+                User32.INSTANCE.AttachThreadInput(ownThread, foregroundThread, false);
+            }
+        }
         Thread.sleep(FOCUS_DELAY_MS);
+
+        if (!hwnd.equals(User32.INSTANCE.GetForegroundWindow())) {
+            throw new IllegalStateException("Oyun penceresi öne getirilemedi; oyunu bir kez tıklayıp tekrar deneyin");
+        }
     }
 
     /**
