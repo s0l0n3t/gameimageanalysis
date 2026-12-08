@@ -129,21 +129,27 @@ public class slotCountReader {
         }
         int bestDigit = -1;
         int bestDifference = Integer.MAX_VALUE;
+        // Rakam, desenden dar okunduysa (ör. kırmızı "1"in soluk sol pikseli eşikte kaybolur)
+        // desen içinde kaydırılarak da denenir
         for (Map.Entry<Integer, String[]> entry : DIGITS.entrySet()) {
-            int difference = difference(glyph, entry.getValue());
-            if (difference < bestDifference) {
-                bestDifference = difference;
-                bestDigit = entry.getKey();
+            for (int offset = 0; offset <= DIGIT_WIDTH - glyph[0].length; offset++) {
+                int difference = difference(glyph, entry.getValue(), offset);
+                if (difference < bestDifference) {
+                    bestDifference = difference;
+                    bestDigit = entry.getKey();
+                }
             }
         }
         return bestDifference <= MAX_PIXEL_DIFFERENCE ? bestDigit : -1;
     }
 
-    private static int difference(boolean[][] glyph, String[] pattern) {
+    /** Rakam, desenin {@code offset}. sütunundan başlayacak şekilde karşılaştırılır */
+    private static int difference(boolean[][] glyph, String[] pattern, int offset) {
         int difference = 0;
         for (int y = 0; y < TEXT_HEIGHT; y++) {
             for (int x = 0; x < DIGIT_WIDTH; x++) {
-                boolean actual = x < glyph[y].length && glyph[y][x];
+                int glyphX = x - offset;
+                boolean actual = glyphX >= 0 && glyphX < glyph[y].length && glyph[y][glyphX];
                 boolean expected = pattern[y].charAt(x) == '#';
                 if (actual != expected) {
                     difference++;

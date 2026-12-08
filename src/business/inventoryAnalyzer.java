@@ -6,7 +6,9 @@ import model.SlotGrid;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Bir slot ızgarasını oyundan yakalar ve her slotu sınıflandırır.
@@ -41,5 +43,27 @@ public class inventoryAnalyzer {
             slots.add(classifier.classify(regionImage.getSubimage(r.x, r.y, r.width, r.height)));
         }
         return slots;
+    }
+
+    /**
+     * Tanınan her eşyanın envanterdeki toplam adedini döndürür.
+     * Üst üste konan eşyalarda yığınların adetleri toplanır; üst üste konmayan eşyalarda (ör. MS)
+     * slotta adet yazmaz ve her slot 1 sayılır, böylece toplam eşyanın bulunduğu slot sayısı olur.
+     * Eşyanın slotlarından birinin adedi okunamadıysa toplamı {@link slotCountReader#UNREADABLE} olur.
+     *
+     * @return eşya tipine göre toplam adet; boş ve tanınmayan slotlar dahil edilmez
+     */
+    public static Map<InventoryObject.STATUS, Integer> totals(List<InventoryObject> slots) {
+        Map<InventoryObject.STATUS, Integer> totals = new EnumMap<>(InventoryObject.STATUS.class);
+        for (InventoryObject slot : slots) {
+            InventoryObject.STATUS type = slot.getStatus();
+            if (type == InventoryObject.STATUS.BLANK || type == InventoryObject.STATUS.ITEM) {
+                continue;
+            }
+            int total = totals.getOrDefault(type, 0);
+            boolean unreadable = total == slotCountReader.UNREADABLE || slot.getCount() == slotCountReader.UNREADABLE;
+            totals.put(type, unreadable ? slotCountReader.UNREADABLE : total + slot.getCount());
+        }
+        return totals;
     }
 }

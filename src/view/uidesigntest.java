@@ -20,6 +20,7 @@ import view.theme.Theme;
 import javax.swing.*;
 import java.awt.*;
 import java.util.List;
+import java.util.Map;
 
 /**
  *
@@ -105,11 +106,15 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
         });
     }
 
-    /** Parayı ve her slotu "Slot n (satır, sütun): içerik" olarak listeler */
+    /** Parayı, eşya toplamlarını ve her slotu "Slot n (satır, sütun): içerik" olarak listeler */
     private void showInventory(SlotGrid grid, List<InventoryObject> slots, long gold) {
         inventoryListModel.clear();
         inventoryListModel.addElement("Envanter: açık");
         inventoryListModel.addElement("Para: " + (gold == goldReader.UNREADABLE ? "?" : String.format("%,d", gold)));
+        for (Map.Entry<InventoryObject.STATUS, Integer> total : inventoryAnalyzer.totals(slots).entrySet()) {
+            String count = total.getValue() == slotCountReader.UNREADABLE ? "?" : String.valueOf(total.getValue());
+            inventoryListModel.addElement("Toplam " + total.getKey().name() + ": " + count);
+        }
         for (int i = 0; i < slots.size(); i++) {
             inventoryListModel.addElement(String.format("Slot %d (%d, %d): %s",
                     i + 1, grid.rowOf(i) + 1, grid.columnOf(i) + 1, describe(slots.get(i))));

@@ -4,13 +4,15 @@ public class InventoryObject {
     private String name;
     private int count;
     private STATUS status;
+    // Inventory items
     public enum STATUS{
         BLANK,
         ITEM,
         BUS,
         GENIE_HAMMER,
         GENIE,
-        WOLF
+        WOLF,
+        MS
 
     }
 
@@ -49,5 +51,12 @@ public class InventoryObject {
         this.status = status;
     }
 
-
+    @Override
+    public String toString() {
+        return "InventoryObject{" +
+                "name='" + name + '\'' +
+                ", count=" + count +
+                ", status=" + status +
+                '}';
+    }
 }
