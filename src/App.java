@@ -1,16 +1,20 @@
 import view.main;
+import view.uidesign;
+import view.theme.Theme;
+import view.uidesigntest;
 
 import javax.swing.*;
+import java.awt.*;
 
 public class App {
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> {
-            main mainForm = new main();
+        // Tema (renkler, yazı tipleri) view.theme.Theme içinde tanımlı
+        Theme.install();
 
-            JFrame frame = new JFrame("Game Image Analysis");
-            frame.setContentPane(mainForm.getMainPanel());
-            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.pack();
+        SwingUtilities.invokeLater(() -> {
+//            main mainForm = new main();
+            uidesigntest frame = new uidesigntest();
+            frame.setTitle("Game Image Analysis");
             frame.setLocationRelativeTo(null);
             frame.setVisible(true);
         });
