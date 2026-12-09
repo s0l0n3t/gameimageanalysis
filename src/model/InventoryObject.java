@@ -4,16 +4,26 @@ public class InventoryObject {
     private String name;
     private int count;
     private STATUS status;
-    // Inventory items
+    // Inventory items: kodda kullanılan ad ve ekranda gösterilen isim
     public enum STATUS{
-        BLANK,
-        ITEM,
-        BUS,
-        GENIE_HAMMER,
-        GENIE,
-        WOLF,
-        MS
+        BLANK(""),
+        ITEM(""),
+        BUS("BUS"),
+        GENIE_HAMMER("GENIE HAMMER"),
+        GENIE("GENIE"),
+        WOLF("WOLF"),
+        MS("MS");
 
+        private final String displayName;
+
+        STATUS(String displayName) {
+            this.displayName = displayName;
+        }
+
+        /** Eşyanın ekranda gösterilen ismi ("GENIE HAMMER" gibi) */
+        public String getDisplayName() {
+            return displayName;
+        }
     }
 
     public InventoryObject(String name,int count, STATUS status){

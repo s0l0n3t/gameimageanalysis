@@ -19,8 +19,10 @@ import view.theme.Theme;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  *
@@ -33,35 +35,44 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
     private final panelGuard panelGuard = new panelGuard(panelDetector, this);
     private final inventoryAnalyzer analyzer = new inventoryAnalyzer(capture, new itemSlotClassifier());
     private final goldReader goldReader = new goldReader(capture);
-    /** Envanter listesi (imagePanel içinde) */
+    /** Kartın "Malzeme" satırında bitmeye en yakını gösterilen eşyalar; yeni malzeme buraya eklenir */
+    private static final Set<InventoryObject.STATUS> MATERIALS = EnumSet.of(
+            InventoryObject.STATUS.WOLF, InventoryObject.STATUS.GENIE, InventoryObject.STATUS.GENIE_HAMMER);
+    /** Kart boşken değerlerin yerinde gösterilen yazı */
+    private static final String EMPTY_VALUE = "-";
+    /** Details açılınca kartın uzadığı yükseklik; envanter listesi bu alanı doldurur */
+    private static final int DETAILS_HEIGHT = 150;
+
+    /** Details altındaki envanter listesinin içeriği (liste formda, inventoryList) */
     private final DefaultListModel<String> inventoryListModel = new DefaultListModel<>();
-    private final JList<String> inventoryList = new JList<>(inventoryListModel);
-    private final JScrollPane inventoryScroll = new JScrollPane(inventoryList);
+    /** Kartın genişliği: formda imagePanel'e verilen preferredSize'ın genişliği (yüksekliği içerikten hesaplanır) */
+    private int cardWidth;
 
     /**
      * Creates new form uidesigntest
      */
     public uidesigntest() {
         initComponents();
+        cardWidth = imagePanel.getPreferredSize().width;
         // Üst bar pencerenin başlık çubuğu olur; Windows 11 butonları sağ üste,
         // titleButtons panelinin yerine çizilir (sürükleme, Snap ve boyutlandırma çalışır)
         getRootPane().putClientProperty("FlatLaf.fullWindowContent", true);
         titleButtons.putClientProperty("FlatLaf.fullWindowContent.buttonsPlaceholder", "win");
         // Yalnızca küçültme ve kapatma butonları kalsın
         getRootPane().putClientProperty("JRootPane.titleBarShowMaximize", false);
-
-        imagePanel.setLayout(new BorderLayout());
-        imagePanel.add(inventoryScroll, BorderLayout.CENTER);
+        // Pencere kenarlarından boyutlandırılamaz
+        setResizable(false);
 
         applyTheme();
+        resetCard();
     }
 
     /**
-     * Envanter açıksa arka planda analiz edip sonucu imagePanel'de listeler;
+     * Envanter açıksa arka planda analiz edip sonucu karta yazar;
      * kapalıysa uyarı {@link #panelClosed(GamePanel)} ile verilir.
      */
     private void analyzeInventory() {
-        testBtn.setEnabled(false);
+        startBtn.setEnabled(false);
         new SwingWorker<List<InventoryObject>, Void>() {
             /** Envanterdeki para; yalnızca envanter açıkken okunur */
             private long gold;
@@ -77,7 +88,7 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
 
             @Override
             protected void done() {
-                testBtn.setEnabled(true);
+                startBtn.setEnabled(true);
                 toFront();
                 try {
                     List<InventoryObject> slots = get();
@@ -94,7 +105,7 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
     }
 
     /**
-     * Panel kapalı uyarısı: şimdilik imagePanel listesine yazılır.
+     * Panel kapalı uyarısı: Details listesine yazılır ve liste açılır.
      * Arka plandan çağrıldığı için gösterim arayüz thread'ine aktarılır.
      */
     @Override
@@ -103,22 +114,65 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
             inventoryListModel.clear();
             inventoryListModel.addElement("Envanter: kapalı");
             inventoryListModel.addElement("Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar deneyin.");
+            showDetails(true);
         });
     }
 
-    /** Parayı, eşya toplamlarını ve her slotu "Slot n (satır, sütun): içerik" olarak listeler */
+    /** Analiz sonucunu karta yazar: para, malzeme, Bus, MS ve Details altında her slot */
     private void showInventory(SlotGrid grid, List<InventoryObject> slots, long gold) {
+        Map<InventoryObject.STATUS, Integer> totals = inventoryAnalyzer.totals(slots);
+
+        coinLbl.setText(gold == goldReader.UNREADABLE ? "?" : String.format("%,d", gold));
+        Map.Entry<InventoryObject.STATUS, Integer> material = inventoryAnalyzer.lowest(totals, MATERIALS);
+        materialLbl.setText(material == null ? EMPTY_VALUE
+                : material.getKey().getDisplayName() + " " + material.getValue());
+        busLbl.setText(countText(totals.getOrDefault(InventoryObject.STATUS.BUS, 0)));
+        msLbl.setText(countText(totals.getOrDefault(InventoryObject.STATUS.MS, 0)));
+
         inventoryListModel.clear();
-        inventoryListModel.addElement("Envanter: açık");
-        inventoryListModel.addElement("Para: " + (gold == goldReader.UNREADABLE ? "?" : String.format("%,d", gold)));
-        for (Map.Entry<InventoryObject.STATUS, Integer> total : inventoryAnalyzer.totals(slots).entrySet()) {
-            String count = total.getValue() == slotCountReader.UNREADABLE ? "?" : String.valueOf(total.getValue());
-            inventoryListModel.addElement("Toplam " + total.getKey().name() + ": " + count);
-        }
         for (int i = 0; i < slots.size(); i++) {
             inventoryListModel.addElement(String.format("Slot %d (%d, %d): %s",
                     i + 1, grid.rowOf(i) + 1, grid.columnOf(i) + 1, describe(slots.get(i))));
         }
+        setReady(true);
+    }
+
+    /** Kartı ilk haline döndürür: Pending, değerler boş, Details kapalı */
+    private void resetCard() {
+        setReady(false);
+        for (JLabel value : new JLabel[]{coinLbl, materialLbl, busLbl, msLbl, lastDropLbl}) {
+            value.setText(EMPTY_VALUE);
+        }
+        inventoryListModel.clear();
+        showDetails(false);
+    }
+
+    /** Durum rozeti: hazırsa yeşil "Ready", değilse turuncu-sarı "Pending"; Name'in solundaki nokta da aynı renkte */
+    private void setReady(boolean ready) {
+        statusLbl.setText(ready ? "Ready" : "Pending");
+        Theme.styleBadge(statusLbl,
+                ready ? Theme.SUCCESS_BG : Theme.WARNING_BG,
+                ready ? Theme.SUCCESS_FG : Theme.WARNING_FG);
+        Theme.addStatusDot(nameLbl, ready ? Theme.SUCCESS_DOT : Theme.WARNING_DOT);
+    }
+
+    /**
+     * Details altındaki envanter listesini açar / kapatır.
+     * Kartın genişliği formdaki değerde kalır. Yüksekliği, liste kapalıyken içeriğin yüksekliğidir;
+     * liste açılınca kart {@link #DETAILS_HEIGHT} kadar uzar ve liste bu alanı doldurur.
+     */
+    private void showDetails(boolean visible) {
+        inventoryScroll.setVisible(false);
+        int closedHeight = imagePanel.getLayout().preferredLayoutSize(imagePanel).height;
+        inventoryScroll.setVisible(visible);
+        detailsLbl.setText((visible ? "▼" : "►") + " Details");
+        imagePanel.setPreferredSize(new Dimension(cardWidth, closedHeight + (visible ? DETAILS_HEIGHT : 0)));
+        getContentPane().revalidate();
+        getContentPane().repaint();
+    }
+
+    private static String countText(int count) {
+        return count == slotCountReader.UNREADABLE ? "?" : String.valueOf(count);
     }
 
     /** space: boş, item: tanınmayan eşya, diğerleri: "BUS x7" gibi eşya adı ve adedi */
@@ -130,7 +184,7 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
                 return "item";
             default:
                 String count = slot.getCount() == slotCountReader.UNREADABLE ? "?" : String.valueOf(slot.getCount());
-                return slot.getStatus().name() + " x" + count;
+                return slot.getName() + " x" + count;
         }
     }
 
@@ -138,11 +192,25 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
     private void applyTheme() {
         Theme.styleHeader(jPanel1);
         Theme.styleAppTitle(upperlblfirst);
-        Theme.styleCard(imagePanel);
-        Theme.styleCardList(inventoryList, inventoryScroll);
         Theme.styleSecondary(upperlblsecond);
         Theme.styleBadge(upperlblstatus, Theme.FAILED_BG, Theme.FAILED_FG);
         Theme.addStatusDot(upperlblstatus, Theme.FAILED_DOT);
+
+        // imagePanel kartı
+        Theme.styleCard(imagePanel);
+        nameLbl.setFont(Theme.FONT_SECTION_TITLE);
+        Theme.styleSecondary(recordingLbl);
+        for (JLabel key : new JLabel[]{coinKeyLbl, materialKeyLbl, busKeyLbl, msKeyLbl, lastDropKeyLbl}) {
+            Theme.styleSecondary(key);
+        }
+        detailsLbl.setForeground(Theme.LINK);
+        detailsLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        Theme.styleCardList(inventoryList, inventoryScroll);
+        reloadBtn.setForeground(Theme.FAILED_FG);
+        startBtn.setBackground(Theme.NEUTRAL_BG);
+        reloadBtn.setBackground(Theme.NEUTRAL_BG);
+        materialLbl.setForeground(Theme.WARNING_FG);
+        materialLbl.setFont(Theme.FONT_FACE_BOLD.deriveFont(Theme.FONT_BODY.getSize2D()));
     }
 
     /**
@@ -160,7 +228,24 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
         upperlblstatus = new javax.swing.JLabel();
         titleButtons = new javax.swing.JPanel();
         imagePanel = new javax.swing.JPanel();
-        testBtn = new javax.swing.JButton();
+        nameLbl = new javax.swing.JLabel();
+        statusLbl = new javax.swing.JLabel();
+        recordingLbl = new javax.swing.JLabel();
+        coinKeyLbl = new javax.swing.JLabel();
+        coinLbl = new javax.swing.JLabel();
+        materialKeyLbl = new javax.swing.JLabel();
+        materialLbl = new javax.swing.JLabel();
+        busKeyLbl = new javax.swing.JLabel();
+        busLbl = new javax.swing.JLabel();
+        msKeyLbl = new javax.swing.JLabel();
+        msLbl = new javax.swing.JLabel();
+        lastDropKeyLbl = new javax.swing.JLabel();
+        lastDropLbl = new javax.swing.JLabel();
+        detailsLbl = new javax.swing.JLabel();
+        inventoryScroll = new javax.swing.JScrollPane();
+        inventoryList = new javax.swing.JList<>();
+        startBtn = new javax.swing.JButton();
+        reloadBtn = new javax.swing.JButton();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
         setPreferredSize(new java.awt.Dimension(1000, 700));
@@ -216,21 +301,123 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
 
         imagePanel.setBorder(new javax.swing.border.SoftBevelBorder(javax.swing.border.BevelBorder.RAISED));
         imagePanel.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
-        imagePanel.setPreferredSize(new java.awt.Dimension(400, 600));
+        imagePanel.setPreferredSize(new java.awt.Dimension(350, 299));
+
+        nameLbl.setText("Name");
+
+        statusLbl.setText("Pending");
+
+        recordingLbl.setText("recording for -");
+
+        coinKeyLbl.setText("Coin");
+
+        coinLbl.setText("-");
+
+        materialKeyLbl.setText("Malzeme");
+
+        materialLbl.setText("-");
+
+        busKeyLbl.setText("Bus");
+
+        busLbl.setText("-");
+
+        msKeyLbl.setText("MS");
+
+        msLbl.setText("-");
+
+        lastDropKeyLbl.setText("Son drop");
+
+        lastDropLbl.setText("-");
+
+        detailsLbl.setText("► Details");
+        detailsLbl.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseClicked(java.awt.event.MouseEvent evt) {
+                detailsLblMouseClicked(evt);
+            }
+        });
+
+        inventoryList.setModel(inventoryListModel);
+        inventoryScroll.setViewportView(inventoryList);
+
+        startBtn.setText("Start");
+        startBtn.addActionListener(this::startBtnActionPerformed);
+
+        reloadBtn.setText("Reload");
+        reloadBtn.addActionListener(this::reloadBtnActionPerformed);
 
         javax.swing.GroupLayout imagePanelLayout = new javax.swing.GroupLayout(imagePanel);
         imagePanel.setLayout(imagePanelLayout);
         imagePanelLayout.setHorizontalGroup(
             imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 344, Short.MAX_VALUE)
+            .addGroup(imagePanelLayout.createSequentialGroup()
+                .addGap(12, 12, 12)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(imagePanelLayout.createSequentialGroup()
+                        .addComponent(nameLbl)
+                        .addGap(8, 8, 8)
+                        .addComponent(statusLbl))
+                    .addComponent(recordingLbl)
+                    .addGroup(imagePanelLayout.createSequentialGroup()
+                        .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(coinKeyLbl)
+                            .addComponent(materialKeyLbl)
+                            .addComponent(busKeyLbl)
+                            .addComponent(msKeyLbl)
+                            .addComponent(lastDropKeyLbl))
+                        .addGap(20, 20, 20)
+                        .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(coinLbl)
+                            .addComponent(materialLbl)
+                            .addComponent(busLbl)
+                            .addComponent(msLbl)
+                            .addComponent(lastDropLbl)))
+                    .addComponent(detailsLbl)
+                    .addComponent(inventoryScroll, javax.swing.GroupLayout.DEFAULT_SIZE, 320, Short.MAX_VALUE)
+                    .addGroup(imagePanelLayout.createSequentialGroup()
+                        .addComponent(startBtn)
+                        .addGap(8, 8, 8)
+                        .addComponent(reloadBtn)))
+                .addGap(12, 12, 12))
         );
         imagePanelLayout.setVerticalGroup(
             imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 395, Short.MAX_VALUE)
+            .addGroup(imagePanelLayout.createSequentialGroup()
+                .addGap(12, 12, 12)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(nameLbl)
+                    .addComponent(statusLbl))
+                .addGap(4, 4, 4)
+                .addComponent(recordingLbl)
+                .addGap(16, 16, 16)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(coinKeyLbl)
+                    .addComponent(coinLbl))
+                .addGap(6, 6, 6)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(materialKeyLbl)
+                    .addComponent(materialLbl))
+                .addGap(6, 6, 6)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(busKeyLbl)
+                    .addComponent(busLbl))
+                .addGap(6, 6, 6)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(msKeyLbl)
+                    .addComponent(msLbl))
+                .addGap(16, 16, 16)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(lastDropKeyLbl)
+                    .addComponent(lastDropLbl))
+                .addGap(16, 16, 16)
+                .addComponent(detailsLbl)
+                .addGap(6, 6, 6)
+                .addComponent(inventoryScroll, javax.swing.GroupLayout.DEFAULT_SIZE, 30, Short.MAX_VALUE)
+                .addGap(12, 12, 12)
+                .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(startBtn)
+                    .addComponent(reloadBtn))
+                .addGap(12, 12, 12))
         );
-
-        testBtn.setLabel("Confirm");
-        testBtn.addActionListener(this::testBtnActionPerformed);
 
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
@@ -239,36 +426,54 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
             .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
             .addGroup(layout.createSequentialGroup()
                 .addGap(39, 39, 39)
-                .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, 350, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(88, 88, 88)
-                .addComponent(testBtn)
+                .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(layout.createSequentialGroup()
-                        .addGap(36, 36, 36)
-                        .addComponent(testBtn))
-                    .addGroup(layout.createSequentialGroup()
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, 401, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                .addGap(0, 199, Short.MAX_VALUE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(0, 0, Short.MAX_VALUE))
         );
 
         pack();
     }// </editor-fold>//GEN-END:initComponents
 
-    private void testBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_testBtnActionPerformed
+    private void startBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_startBtnActionPerformed
         analyzeInventory();
-    }//GEN-LAST:event_testBtnActionPerformed
+    }//GEN-LAST:event_startBtnActionPerformed
+
+    private void reloadBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_reloadBtnActionPerformed
+        resetCard();
+    }//GEN-LAST:event_reloadBtnActionPerformed
+
+    private void detailsLblMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_detailsLblMouseClicked
+        showDetails(!inventoryScroll.isVisible());
+    }//GEN-LAST:event_detailsLblMouseClicked
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JLabel busKeyLbl;
+    private javax.swing.JLabel busLbl;
+    private javax.swing.JLabel coinKeyLbl;
+    private javax.swing.JLabel coinLbl;
+    private javax.swing.JLabel detailsLbl;
     private javax.swing.JPanel imagePanel;
+    private javax.swing.JList<String> inventoryList;
+    private javax.swing.JScrollPane inventoryScroll;
     private javax.swing.JPanel jPanel1;
-    private javax.swing.JButton testBtn;
+    private javax.swing.JLabel lastDropKeyLbl;
+    private javax.swing.JLabel lastDropLbl;
+    private javax.swing.JLabel materialKeyLbl;
+    private javax.swing.JLabel materialLbl;
+    private javax.swing.JLabel msKeyLbl;
+    private javax.swing.JLabel msLbl;
+    private javax.swing.JLabel nameLbl;
+    private javax.swing.JLabel recordingLbl;
+    private javax.swing.JButton reloadBtn;
+    private javax.swing.JButton startBtn;
+    private javax.swing.JLabel statusLbl;
     private javax.swing.JPanel titleButtons;
     private javax.swing.JLabel upperlblfirst;
     private javax.swing.JLabel upperlblsecond;

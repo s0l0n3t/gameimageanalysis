@@ -4,6 +4,8 @@ import com.formdev.flatlaf.FlatLightLaf;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * Uygulamanın tüm görünüm ayarları: renkler, yazı tipleri ve boşluklar.
@@ -44,7 +46,8 @@ public final class Theme {
     public static final Color SUCCESS_DOT = new Color(0x1E9E4A);
 
     public static final Color WARNING_BG = new Color(0xF5E3C4);
-    public static final Color WARNING_FG = new Color(0x5C4A26);
+    public static final Color WARNING_FG = new Color(0xC27C0E);
+    public static final Color WARNING_DOT = new Color(0xE69A12);
 
     public static final Color FAILED_BG = new Color(0xF6AC9D);
     public static final Color FAILED_FG = new Color(0xEA300B);
@@ -60,13 +63,22 @@ public final class Theme {
     // ------------------------------------------------------------------
     // Yazı tipleri
     // ------------------------------------------------------------------
-    public static final String FONT_FAMILY = "Arial";
+    // Yazı tipi dosyaları uygulamanın içinde (resources/fonts) gelir; bilgisayarda kurulu olması gerekmez.
+    // Lisans: resources/fonts/Inter-OFL.txt. Yazı tipini değiştirmek için dosyaları değiştirmek yeterlidir.
+    /** Yazı tipi dosyalarının classpath'teki klasörü */
+    private static final String FONT_FOLDER = "/fonts/";
+    /** Normal kalınlık (şu an kullanılmıyor; ince yazı gerektiğinde buradan türetilir) */
+    public static final Font FONT_FACE_REGULAR = loadFont("Inter-Regular.ttf");
+    /** Biraz kalın: gövde yazıları */
+    public static final Font FONT_FACE_MEDIUM = loadFont("Inter-Medium.ttf");
+    /** Kalın: başlıklar ve rozetler */
+    public static final Font FONT_FACE_BOLD = loadFont("Inter-Bold.ttf");
 
-    public static final Font FONT_BODY = new Font(FONT_FAMILY, Font.PLAIN, 13);
-    public static final Font FONT_SMALL = new Font(FONT_FAMILY, Font.PLAIN, 12);
-    public static final Font FONT_APP_TITLE = new Font(FONT_FAMILY, Font.BOLD, 18);
-    public static final Font FONT_SECTION_TITLE = new Font(FONT_FAMILY, Font.BOLD, 15);
-    public static final Font FONT_BADGE = new Font(FONT_FAMILY, Font.BOLD, 12);
+    public static final Font FONT_BODY = FONT_FACE_MEDIUM.deriveFont(13f);
+    public static final Font FONT_SMALL = FONT_FACE_MEDIUM.deriveFont(12f);
+    public static final Font FONT_APP_TITLE = FONT_FACE_BOLD.deriveFont(18f);
+    public static final Font FONT_SECTION_TITLE = FONT_FACE_BOLD.deriveFont(15f);
+    public static final Font FONT_BADGE = FONT_FACE_BOLD.deriveFont(12f);
 
     // ------------------------------------------------------------------
     // Ölçüler
@@ -79,10 +91,12 @@ public final class Theme {
     public static final int DOT_GAP = 5;
     /** Kart köşe yuvarlaklığı (çap) */
     public static final int CARD_ARC = 14;
-    /** Kart gölgesinin dışa taşma genişliği */
-    public static final int CARD_SHADOW_SIZE = 1;
-    /** Kart gölge rengi (alfa = gölgenin koyuluğu) */
-    public static final Color CARD_SHADOW = new Color(0, 0, 0, 70);
+    /** Kart gölgesinin dışa taşma genişliği (0 = gölge yok, yalnızca çerçeve çizgisi) */
+    public static final int CARD_SHADOW_SIZE = 0;
+    /** Kart ve kart içindeki liste çerçevesinin rengi */
+    public static final Color CARD_LINE = BORDER;
+    /** Kart içindeki liste çerçevesinin köşe yuvarlaklığı (çap) */
+    public static final int LIST_ARC = 10;
 
     // ------------------------------------------------------------------
     // Kurulum
@@ -97,6 +111,24 @@ public final class Theme {
         UIManager.put("Label.foreground", TEXT_PRIMARY);
         UIManager.put("Component.accentColor", ACCENT);
         UIManager.put("TitlePane.background", HEADER_BG);
+    }
+
+    /**
+     * Uygulamanın içindeki yazı tipi dosyasını yükler (1 punto; boyut deriveFont ile verilir).
+     * Ayrıca sisteme tanıtılır ki ileride adıyla da kullanılabilsin.
+     */
+    private static Font loadFont(String fileName) {
+        String path = FONT_FOLDER + fileName;
+        try (InputStream in = Theme.class.getResourceAsStream(path)) {
+            if (in == null) {
+                throw new IllegalStateException(path + " bulunamadı");
+            }
+            Font font = Font.createFont(Font.TRUETYPE_FONT, in);
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+            return font;
+        } catch (IOException | FontFormatException e) {
+            throw new IllegalStateException(path + " okunamadı", e);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -124,7 +156,9 @@ public final class Theme {
     /** Köşeleri tamamen yuvarlak durum rozeti ("ready", "module power on" gibi) */
     public static void styleBadge(JLabel label, Color background, Color foreground) {
         label.setFont(FONT_BADGE);
-        label.setOpaque(true);
+        // Saydam bırakılır: FlatLaf yuvarlak zemini yine çizer ama köşelere üst panelin rengini basmaz
+        // (saydam kartların içinde köşelerde gri kare görünmez)
+        label.setOpaque(false);
         label.setBackground(background);
         label.setForeground(foreground);
         label.putClientProperty("FlatLaf.style", "arc: 999; border: "
@@ -136,18 +170,22 @@ public final class Theme {
     public static void styleCard(JPanel panel) {
         panel.setOpaque(false); // zemini RoundedShadowBorder yuvarlak olarak çizer
         panel.setBackground(SURFACE_BG);
-        panel.setBorder(new RoundedShadowBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_SHADOW, BORDER));
+        panel.setBorder(new RoundedShadowBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
     }
 
-    /** Kart içinde kullanılan, zemini saydam liste ve kaydırma alanı */
+    /**
+     * Kart içinde kullanılan liste: küçük, soluk yazı (kartın "Coin" gibi anahtar yazılarıyla aynı renk)
+     * ve hafif gölgeli, gri, yuvarlak çerçeve.
+     */
     public static void styleCardList(JList<?> list, JScrollPane scrollPane) {
         list.setOpaque(false);
-        list.setFont(FONT_BODY);
-        list.setForeground(TEXT_PRIMARY);
+        list.setFont(FONT_SMALL);
+        list.setForeground(TEXT_SECONDARY);
         ((JComponent) list.getCellRenderer()).setOpaque(false);
-        scrollPane.setOpaque(false);
+        scrollPane.setOpaque(false); // zemini RoundedShadowBorder yuvarlak olarak çizer
+        scrollPane.setBackground(SURFACE_BG);
         scrollPane.getViewport().setOpaque(false);
-        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.setBorder(new RoundedShadowBorder(LIST_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
     }
 
     /** Label'ın yazısının soluna renkli, yuvarlak bir durum noktası (●) ekler */

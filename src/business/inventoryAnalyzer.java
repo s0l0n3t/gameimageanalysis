@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Bir slot ızgarasını oyundan yakalar ve her slotu sınıflandırır.
@@ -65,5 +66,28 @@ public class inventoryAnalyzer {
             totals.put(type, unreadable ? slotCountReader.UNREADABLE : total + slot.getCount());
         }
         return totals;
+    }
+
+    /**
+     * Verilen eşya tipleri arasından toplamı en az olanı döndürür (ör. bitmeye en yakın malzeme).
+     * Envanterde hiç bulunmayan tip 0 sayılır; adedi okunamayan tip atlanır.
+     *
+     * @param totals {@link #totals(List)} sonucu
+     * @param among  karşılaştırılacak eşya tipleri
+     * @return en az olan tip ve adedi; karşılaştırılacak tip yoksa null
+     */
+    public static Map.Entry<InventoryObject.STATUS, Integer> lowest(Map<InventoryObject.STATUS, Integer> totals,
+                                                                   Set<InventoryObject.STATUS> among) {
+        Map.Entry<InventoryObject.STATUS, Integer> lowest = null;
+        for (InventoryObject.STATUS type : among) {
+            int total = totals.getOrDefault(type, 0);
+            if (total == slotCountReader.UNREADABLE) {
+                continue;
+            }
+            if (lowest == null || total < lowest.getValue()) {
+                lowest = Map.entry(type, total);
+            }
+        }
+        return lowest;
     }
 }

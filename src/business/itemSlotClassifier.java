@@ -38,7 +38,6 @@ public class itemSlotClassifier implements slotClassifier {
         }
 
         InventoryObject.STATUS type = iconRecognizer.recognize(slotImage);
-        String name = type == InventoryObject.STATUS.ITEM ? "" : type.name();
-        return new InventoryObject(name, countReader.read(slotImage), type);
+        return new InventoryObject(type.getDisplayName(), countReader.read(slotImage), type);
     }
 }
