@@ -1,4 +1,4 @@
-package business;
+package core;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;

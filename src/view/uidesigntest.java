@@ -4,14 +4,17 @@
  */
 package view;
 
-import business.CaptureGameWindow;
-import business.GoldReader;
-import business.ItemISlotClassifier;
-import business.PanelGuard;
-import business.PanelStateDetector;
-import business.IPanelWarning;
-import business.SlotCountReader;
-import business.InventoryAnalyzer;
+import core.CaptureGameWindow;
+import core.GoldReader;
+import core.ItemISlotClassifier;
+import core.NicknameReader;
+import core.PanelGuard;
+import core.PanelStateDetector;
+import core.IPanelWarning;
+import core.IAppLogger;
+import Infrastructure.AppLogger;
+import core.SlotCountReader;
+import core.InventoryAnalyzer;
 import model.GamePanel;
 import model.InventoryObject;
 import model.SlotGrid;
@@ -35,13 +38,26 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     private final PanelGuard panelGuard = new PanelGuard(panelDetector, this);
     private final InventoryAnalyzer analyzer = new InventoryAnalyzer(capture, new ItemISlotClassifier());
     private final GoldReader goldReader = new GoldReader(capture);
+    private final NicknameReader nicknameReader = new NicknameReader(capture);
+    private final IAppLogger logger = new AppLogger(uidesigntest.class);
     /** Kartın "Malzeme" satırında bitmeye en yakını gösterilen eşyalar; yeni malzeme buraya eklenir */
     private static final Set<InventoryObject.STATUS> MATERIALS = EnumSet.of(
             InventoryObject.STATUS.WOLF, InventoryObject.STATUS.GENIE, InventoryObject.STATUS.GENIE_HAMMER);
     /** Kart boşken değerlerin yerinde gösterilen yazı */
     private static final String EMPTY_VALUE = "-";
+    /** Nick okunmadan önce Name satırında gösterilen yazı */
+    private static final String NAME_PLACEHOLDER = "Name";
     /** Details açılınca kartın uzadığı yükseklik; envanter listesi bu alanı doldurur */
     private static final int DETAILS_HEIGHT = 150;
+    /** Start'tan sonra kontrolün tekrarlanma aralığı (milisaniye); ihtiyaca göre buradan değiştirilir */
+    private static final int CHECK_INTERVAL_MS = 30_000;
+
+    /** Start'a basıldıktan sonra kontrolü her aralıkta yeniden başlatır; Stop ve Reload durdurur */
+    private final Timer checkTimer = new Timer(CHECK_INTERVAL_MS, e -> analyzeInventory());
+    /** Süren (ya da son) kontrol; bitmeden yenisi başlatılmaz, Stop / Reload sonucunu yok sayar */
+    private SwingWorker<List<InventoryObject>, Void> analysis;
+    /** Bu döngüde okunan karakter nicki; okunana kadar her turda denenir, okununca döngü boyunca tekrar okunmaz */
+    private String nickname = "";
 
     /** Details altındaki envanter listesinin içeriği (liste formda, inventoryList) */
     private final DefaultListModel<String> inventoryListModel = new DefaultListModel<>();
@@ -67,18 +83,49 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         resetCard();
     }
 
+    /** Kontrolü hemen bir kez yapar, sonra her {@link #CHECK_INTERVAL_MS} aralığında tekrarlar; buton Stop olur */
+    private void startChecking() {
+        nickname = ""; // her yeni döngüde nick bir kez yeniden okunur (karakter değişmiş olabilir)
+        setRunning(true);
+        analyzeInventory();
+        checkTimer.start();
+    }
+
+    /** Tekrarlanan kontrolü durdurur, süren kontrolün sonucunu yok sayar; buton Start olur */
+    private void stopChecking() {
+        checkTimer.stop();
+        if (analysis != null) {
+            analysis.cancel(false);
+        }
+        setRunning(false);
+    }
+
+    /** Start butonu: kontrol sürerken Reload renginde "Stop", dururken "Start" */
+    private void setRunning(boolean running) {
+        startBtn.setText(running ? "Stop" : "Start");
+        startBtn.setForeground(running ? Theme.FAILED_FG : UIManager.getColor("Button.foreground"));
+    }
+
     /**
      * Envanter açıksa arka planda analiz edip sonucu karta yazar;
      * kapalıysa uyarı {@link #panelClosed(GamePanel)} ile verilir.
+     * Önceki kontrol henüz bitmediyse bu tur atlanır.
      */
     private void analyzeInventory() {
-        startBtn.setEnabled(false);
-        new SwingWorker<List<InventoryObject>, Void>() {
+        if (analysis != null && !analysis.isDone()) {
+            return;
+        }
+        analysis = new SwingWorker<List<InventoryObject>, Void>() {
             /** Envanterdeki para; yalnızca envanter açıkken okunur */
             private long gold;
+            /** Karakter nicki; döngüde henüz okunmadıysa bu turda sol üstteki panelden okunur */
+            private String name = nickname;
 
             @Override
             protected List<InventoryObject> doInBackground() throws Exception {
+                if (name.isEmpty()) {
+                    name = nicknameReader.read();
+                }
                 if (!panelGuard.requireOpen(GamePanel.INVENTORY)) {
                     return null; // uyarı panelGuard tarafından verildi
                 }
@@ -88,30 +135,42 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
 
             @Override
             protected void done() {
-                startBtn.setEnabled(true);
+                if (isCancelled()) {
+                    return; // Stop ya da Reload'a basıldı
+                }
                 toFront();
                 try {
                     List<InventoryObject> slots = get();
+                    nickname = name;
+                    showNickname();
                     if (slots != null) {
                         showInventory(SlotGrid.INVENTORY_BAG, slots, gold);
+                    } else {
+                        stopChecking(); // envanter kapalı: Stopped ve uyarı kalır, döngü durur
                     }
                 } catch (Exception ex) {
+                    stopChecking(); // hata her turda tekrar açılmasın
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    logger.error("Yakalama hatası", cause.getMessage(), IAppLogger.CAPTURE_ERROR);
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
                             "Yakalama hatası", JOptionPane.ERROR_MESSAGE);
                 }
             }
-        }.execute();
+        };
+        analysis.execute();
     }
 
     /**
-     * Panel kapalı uyarısı: Details listesine yazılır ve liste açılır.
+     * Panel kapalı uyarısı: kart Stopped (hata) durumuna geçer ve değerler silinir (eski veri uyarıyla karışmasın),
+     * uyarı Details listesine yazılır ve liste açılır.
      * Arka plandan çağrıldığı için gösterim arayüz thread'ine aktarılır.
      */
     @Override
     public void panelClosed(GamePanel panel) {
         SwingUtilities.invokeLater(() -> {
-            inventoryListModel.clear();
+            resetCard();
+            setStatus(CardStatus.STOPPED);
+            showNickname(); // nick döngüde bir kez okunur; uyarıda silinmez
             inventoryListModel.addElement("Envanter: kapalı");
             inventoryListModel.addElement("Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar deneyin.");
             showDetails(true);
@@ -134,12 +193,18 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
             inventoryListModel.addElement(String.format("Slot %d (%d, %d): %s",
                     i + 1, grid.rowOf(i) + 1, grid.columnOf(i) + 1, describe(slots.get(i))));
         }
-        setReady(true);
+        setStatus(CardStatus.READY);
+    }
+
+    /** Döngüde okunan nicki Name satırına yazar; henüz okunamadıysa yer tutucu görünür */
+    private void showNickname() {
+        nameLbl.setText(nickname.isEmpty() ? NAME_PLACEHOLDER : nickname);
     }
 
     /** Kartı ilk haline döndürür: Pending, değerler boş, Details kapalı */
     private void resetCard() {
-        setReady(false);
+        setStatus(CardStatus.PENDING);
+        nameLbl.setText(NAME_PLACEHOLDER);
         for (JLabel value : new JLabel[]{coinLbl, materialLbl, busLbl, msLbl, lastDropLbl}) {
             value.setText(EMPTY_VALUE);
         }
@@ -147,13 +212,36 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         showDetails(false);
     }
 
-    /** Durum rozeti: hazırsa yeşil "Ready", değilse turuncu-sarı "Pending"; Name'in solundaki nokta da aynı renkte */
-    private void setReady(boolean ready) {
-        statusLbl.setText(ready ? "Ready" : "Pending");
-        Theme.styleBadge(statusLbl,
-                ready ? Theme.SUCCESS_BG : Theme.WARNING_BG,
-                ready ? Theme.SUCCESS_FG : Theme.WARNING_FG);
-        Theme.addStatusDot(nameLbl, ready ? Theme.SUCCESS_DOT : Theme.WARNING_DOT);
+    /**
+     * Kartın durum rozetindeki durumlar ve temadaki renkleri.
+     * Yeni bir durum için buraya bir satır eklemek yeterlidir.
+     */
+    private enum CardStatus {
+        /** Henüz okunmadı (ilk hal, Reload sonrası) */
+        PENDING("Pending", Theme.WARNING_BG, Theme.WARNING_FG, Theme.WARNING_DOT),
+        /** Envanter okundu, değerler güncel */
+        READY("Ready", Theme.SUCCESS_BG, Theme.SUCCESS_FG, Theme.SUCCESS_DOT),
+        /** Döngü sırasında okuma yapılamadı (ör. envanter kapalı); hata durumu */
+        STOPPED("Stopped", Theme.FAILED_BG, Theme.FAILED_FG, Theme.FAILED_DOT);
+
+        private final String text;
+        private final Color background;
+        private final Color foreground;
+        private final Color dot;
+
+        CardStatus(String text, Color background, Color foreground, Color dot) {
+            this.text = text;
+            this.background = background;
+            this.foreground = foreground;
+            this.dot = dot;
+        }
+    }
+
+    /** Durum rozetini verilen duruma getirir; Name'in solundaki nokta da aynı renkte olur */
+    private void setStatus(CardStatus status) {
+        statusLbl.setText(status.text);
+        Theme.styleBadge(statusLbl, status.background, status.foreground);
+        Theme.addStatusDot(nameLbl, status.dot);
     }
 
     /**
@@ -442,10 +530,15 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     }// </editor-fold>//GEN-END:initComponents
 
     private void startBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_startBtnActionPerformed
-        analyzeInventory();
+        if (checkTimer.isRunning()) {
+            stopChecking();
+        } else {
+            startChecking();
+        }
     }//GEN-LAST:event_startBtnActionPerformed
 
     private void reloadBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_reloadBtnActionPerformed
+        stopChecking();
         resetCard();
     }//GEN-LAST:event_reloadBtnActionPerformed
 

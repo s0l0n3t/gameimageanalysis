@@ -34,7 +34,14 @@ public enum GameRegion {
      * INVENTORY içinde (62, 301) noktasında, 92x11:
      * sağa uzaklık = 0 + (387 - 62 - 92), üste uzaklık = 81 + 301
      */
-    INVENTORY_GOLD(92, 11, Anchor.TOP_RIGHT, 0 + 233, 81 + 301);
+    INVENTORY_GOLD(92, 11, Anchor.TOP_RIGHT, 0 + 233, 81 + 301),
+
+    /**
+     * Sol üstteki karakter panelinin başlığı ("Lv66 MALZEMECI"); yazı sola yaslı, nick uzadıkça sağa uzar.
+     * Soldan 30, üstten 14 piksel içeride, 145x12 (yazı bölgenin 2. satırından başlar, 8 piksel yüksek).
+     * Sağ ucu başlığın açılan kenarından önce biter; oradaki parlak gölge yazı sanılır.
+     */
+    CHARACTER_NICKNAME(145, 12, Anchor.TOP_LEFT, 30, 14);
 
     /** Bölgenin konumlandığı köşe */
     public enum Anchor {

@@ -1,4 +1,4 @@
-package business;
+package core;
 
 import com.sun.jna.Native;
 import com.sun.jna.platform.win32.Kernel32;
@@ -17,7 +17,7 @@ import java.awt.image.BufferedImage;
  * Bekleme içerdiği için arayüz thread'inde (EDT) değil, arka planda çağrılmalıdır.
  */
 public class CaptureGameWindow {
-    private static final String GAME_WINDOW_TITLE = "knight online";
+    private static final String GAME_WINDOW_TITLE = "Knight Online Client";
     /** Pencerenin öne gelip çizilmesi için beklenen süre */
     private static final int FOCUS_DELAY_MS = 500;
     /** Simge durumundan açılan pencerenin çizim alanının oluşması için en uzun bekleme */
@@ -41,6 +41,23 @@ public class CaptureGameWindow {
      * Yalnızca o bölge ekrandan okunur; bölgenin konumu çizim alanının boyutundan hesaplanır.
      */
     public BufferedImage capture(GameRegion region) throws Exception {
+        Rectangle client = clientOnScreen();
+        Rectangle area = region.locate(client.width, client.height);
+        area.translate(client.x, client.y);
+
+        return new Robot().createScreenCapture(toRobotCoordinates(area));
+    }
+
+    /**
+     * Oyunun çizim alanının tamamını yakalar.
+     * Yeri sabit olmayan (kullanıcının taşıyabildiği) pencereleri ekranda aramak için kullanılır.
+     */
+    public BufferedImage captureScreen() throws Exception {
+        return new Robot().createScreenCapture(toRobotCoordinates(clientOnScreen()));
+    }
+
+    /** Oyunu öne getirir ve çizim alanının ekrandaki yerini döndürür */
+    private static Rectangle clientOnScreen() throws Exception {
         WinDef.HWND hwnd = findWindow(GAME_WINDOW_TITLE);
         if (hwnd == null) {
             throw new IllegalStateException(GAME_WINDOW_TITLE + " penceresi bulunamadı");
@@ -48,11 +65,7 @@ public class CaptureGameWindow {
 
         bringToFront(hwnd);
 
-        Rectangle client = getClientArea(hwnd);
-        Rectangle area = region.locate(client.width, client.height);
-        area.translate(client.x, client.y);
-
-        return new Robot().createScreenCapture(toRobotCoordinates(area));
+        return getClientArea(hwnd);
     }
 
     /**
@@ -158,7 +171,7 @@ public class CaptureGameWindow {
             char[] buffer = new char[512];
             User32.INSTANCE.GetWindowText(hwnd, buffer, buffer.length);
             String title = Native.toString(buffer).toLowerCase();
-            if (title.startsWith(titlePart)) {
+            if (title.startsWith(titlePart.toLowerCase())) {
                 found[0] = hwnd;
                 return false;
             }
