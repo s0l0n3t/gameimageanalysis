@@ -10,7 +10,7 @@ import java.awt.*;
  * Bu yüzden kullanılan panel saydam olmalıdır (setOpaque(false)); aksi halde köşelerde
  * dikdörtgen zemin görünür. {@link Theme#styleCard} bunu otomatik yapar.
  */
-public class RoundedShadowBorder extends AbstractBorder {
+public class RoundedBorder extends AbstractBorder {
 
     private final int arc;
     private final int shadowSize;
@@ -23,7 +23,7 @@ public class RoundedShadowBorder extends AbstractBorder {
      * @param shadowColor gölge rengi (saydamlığı katman sayısına göre otomatik azaltılır)
      * @param lineColor   kartın dış çizgi rengi
      */
-    public RoundedShadowBorder(int arc, int shadowSize, Color shadowColor, Color lineColor) {
+    public RoundedBorder(int arc, int shadowSize, Color shadowColor, Color lineColor) {
         this.arc = arc;
         this.shadowSize = shadowSize;
         this.shadowColor = shadowColor;

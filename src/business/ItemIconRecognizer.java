@@ -22,7 +22,7 @@ import java.util.Map;
  * kaydırılarak karşılaştırılır ve en iyi hiza alınır. Oyundaki görseller değişmediği için doğru hizada
  * fark neredeyse sıfırdır; farklı eşyalarda ise çok büyüktür.
  */
-public class itemIconRecognizer {
+public class ItemIconRecognizer {
 
     /** İkonların classpath'teki klasörü */
     private static final String ICON_FOLDER = "/items/";
@@ -115,7 +115,7 @@ public class itemIconRecognizer {
                 continue;
             }
             String path = ICON_FOLDER + status.name() + ".png";
-            try (InputStream in = itemIconRecognizer.class.getResourceAsStream(path)) {
+            try (InputStream in = ItemIconRecognizer.class.getResourceAsStream(path)) {
                 if (in == null) {
                     continue; // bu eşyanın ikonu henüz eklenmemiş
                 }

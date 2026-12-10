@@ -9,7 +9,7 @@ import java.awt.image.BufferedImage;
  * Şu an yalnızca boş/dolu ayrımı yapılıyor; ileride eşyanın adını veya adedini
  * tanıyan sınıflar bu arayüzü uygulayarak analize takılabilir.
  */
-public interface slotClassifier {
+public interface ISlotClassifier {
 
     InventoryObject classify(BufferedImage slotImage);
 }

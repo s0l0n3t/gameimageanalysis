@@ -17,17 +17,17 @@ import java.util.Map;
  * Panel açıksa fark ~0, kapalıysa (arkadaki oyun dünyası görünür) çok büyüktür.
  * Arayüz sabit olduğu için kaydırarak arama gerekmez; yalnızca işaret bölgesi okunur.
  */
-public class panelStateDetector {
+public class PanelStateDetector {
 
     /** İşaret görüntülerinin classpath'teki klasörü */
     private static final String MARKER_FOLDER = "/panels/";
     /** Piksel başına ortalama fark (0-255) bunu geçmezse panel açık sayılır */
     private static final double MAX_MARKER_DIFFERENCE = 12.0;
 
-    private final captureGameWindow capture;
+    private final CaptureGameWindow capture;
     private final Map<GamePanel, BufferedImage> markers = new EnumMap<>(GamePanel.class);
 
-    public panelStateDetector(captureGameWindow capture) {
+    public PanelStateDetector(CaptureGameWindow capture) {
         this.capture = capture;
     }
 
@@ -66,7 +66,7 @@ public class panelStateDetector {
     private BufferedImage marker(GamePanel panel) {
         return markers.computeIfAbsent(panel, p -> {
             String path = MARKER_FOLDER + p.name() + ".png";
-            try (InputStream in = panelStateDetector.class.getResourceAsStream(path)) {
+            try (InputStream in = PanelStateDetector.class.getResourceAsStream(path)) {
                 if (in == null) {
                     throw new IllegalStateException(path + " bulunamadı");
                 }

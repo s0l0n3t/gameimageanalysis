@@ -16,7 +16,7 @@ import java.awt.image.BufferedImage;
  * Arayüzden bağımsızdır: sonucu BufferedImage olarak döndürür, gösterme işi view katmanındadır.
  * Bekleme içerdiği için arayüz thread'inde (EDT) değil, arka planda çağrılmalıdır.
  */
-public class captureGameWindow {
+public class CaptureGameWindow {
     private static final String GAME_WINDOW_TITLE = "knight online";
     /** Pencerenin öne gelip çizilmesi için beklenen süre */
     private static final int FOCUS_DELAY_MS = 500;

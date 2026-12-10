@@ -5,15 +5,15 @@ import model.GamePanel;
 /**
  * Bir işlemden önce gerekli panelin oyunda açık olduğunu denetler.
  * <p>
- * Panelin durumu {@link panelStateDetector} ile okunur (bu sırada oyun öne getirilir);
- * panel kapalıysa {@link panelWarning} ile kullanıcı uyarılır.
+ * Panelin durumu {@link PanelStateDetector} ile okunur (bu sırada oyun öne getirilir);
+ * panel kapalıysa {@link IPanelWarning} ile kullanıcı uyarılır.
  */
-public class panelGuard {
+public class PanelGuard {
 
-    private final panelStateDetector detector;
-    private final panelWarning warning;
+    private final PanelStateDetector detector;
+    private final IPanelWarning warning;
 
-    public panelGuard(panelStateDetector detector, panelWarning warning) {
+    public PanelGuard(PanelStateDetector detector, IPanelWarning warning) {
         this.detector = detector;
         this.warning = warning;
     }

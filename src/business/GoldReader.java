@@ -13,7 +13,7 @@ import java.util.Map;
  * diğerleri aynı genişlikteki rakam desenleriyle karşılaştırılır ve en yakını seçilir.
  * Oyunun arayüz yazı tipi sabittir (ağırlık satırı da aynı yazı tipini kullanır), bu yüzden desenler değişmez.
  */
-public class goldReader {
+public class GoldReader {
 
     /** Para okunamadığında döner */
     public static final long UNREADABLE = -1;
@@ -44,9 +44,9 @@ public class goldReader {
             8, new String[]{".####.", ".#..##", ".#..##", ".####.", "##...#", "##...#", ".####."},
             9, new String[]{".####.", "##..##", "##...#", ".#####", ".....#", "....#.", ".###.."});
 
-    private final captureGameWindow capture;
+    private final CaptureGameWindow capture;
 
-    public goldReader(captureGameWindow capture) {
+    public GoldReader(CaptureGameWindow capture) {
         this.capture = capture;
     }
 

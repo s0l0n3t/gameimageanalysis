@@ -11,7 +11,7 @@ import java.awt.image.BufferedImage;
  * etrafındaki açık renkli çerçeve bulunur; parlak piksel oranı en az ~%28'dir.
  * Bu yüzden belli bir eşiğin üstündeki piksellerin oranı sınıflandırma için yeterlidir.
  */
-public class emptySlotClassifier implements slotClassifier {
+public class EmptyISlotClassifier implements ISlotClassifier {
 
     /** Slot kenarından içeri doğru atlanan piksel (ayırıcı çizgiye denk gelmemek için) */
     private static final int INSET = 1;

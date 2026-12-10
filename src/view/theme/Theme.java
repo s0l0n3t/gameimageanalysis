@@ -170,7 +170,7 @@ public final class Theme {
     public static void styleCard(JPanel panel) {
         panel.setOpaque(false); // zemini RoundedShadowBorder yuvarlak olarak çizer
         panel.setBackground(SURFACE_BG);
-        panel.setBorder(new RoundedShadowBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
+        panel.setBorder(new RoundedBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
     }
 
     /**
@@ -185,7 +185,7 @@ public final class Theme {
         scrollPane.setOpaque(false); // zemini RoundedShadowBorder yuvarlak olarak çizer
         scrollPane.setBackground(SURFACE_BG);
         scrollPane.getViewport().setOpaque(false);
-        scrollPane.setBorder(new RoundedShadowBorder(LIST_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
+        scrollPane.setBorder(new RoundedBorder(LIST_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
     }
 
     /** Label'ın yazısının soluna renkli, yuvarlak bir durum noktası (●) ekler */

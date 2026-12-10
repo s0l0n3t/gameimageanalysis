@@ -7,24 +7,24 @@ import java.awt.image.BufferedImage;
 /**
  * Slotu üç adımda sınıflandırır; her adım ayrı bir sınıfın işidir:
  * <ol>
- *     <li>Boş mu? ({@link emptySlotClassifier}) — ucuz parlaklık kontrolü, boşsa diğer adımlar atlanır</li>
- *     <li>Hangi eşya? ({@link itemIconRecognizer}) — ikon şablonlarıyla karşılaştırma</li>
- *     <li>Kaç adet? ({@link slotCountReader}) — sol alttaki rakamları okuma</li>
+ *     <li>Boş mu? ({@link EmptyISlotClassifier}) — ucuz parlaklık kontrolü, boşsa diğer adımlar atlanır</li>
+ *     <li>Hangi eşya? ({@link ItemIconRecognizer}) — ikon şablonlarıyla karşılaştırma</li>
+ *     <li>Kaç adet? ({@link SlotCountReader}) — sol alttaki rakamları okuma</li>
  * </ol>
  * Bu sınıf yalnızca adımları sırayla çalıştırıp sonucu {@link InventoryObject} olarak birleştirir.
  */
-public class itemSlotClassifier implements slotClassifier {
+public class ItemISlotClassifier implements ISlotClassifier {
 
-    private final slotClassifier emptyCheck;
-    private final itemIconRecognizer iconRecognizer;
-    private final slotCountReader countReader;
+    private final ISlotClassifier emptyCheck;
+    private final ItemIconRecognizer iconRecognizer;
+    private final SlotCountReader countReader;
 
-    public itemSlotClassifier() {
-        this(new emptySlotClassifier(), new itemIconRecognizer(), new slotCountReader());
+    public ItemISlotClassifier() {
+        this(new EmptyISlotClassifier(), new ItemIconRecognizer(), new SlotCountReader());
     }
 
-    public itemSlotClassifier(slotClassifier emptyCheck, itemIconRecognizer iconRecognizer,
-                              slotCountReader countReader) {
+    public ItemISlotClassifier(ISlotClassifier emptyCheck, ItemIconRecognizer iconRecognizer,
+                               SlotCountReader countReader) {
         this.emptyCheck = emptyCheck;
         this.iconRecognizer = iconRecognizer;
         this.countReader = countReader;

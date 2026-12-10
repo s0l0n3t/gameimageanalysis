@@ -4,14 +4,14 @@
  */
 package view;
 
-import business.captureGameWindow;
-import business.goldReader;
-import business.itemSlotClassifier;
-import business.panelGuard;
-import business.panelStateDetector;
-import business.panelWarning;
-import business.slotCountReader;
-import business.inventoryAnalyzer;
+import business.CaptureGameWindow;
+import business.GoldReader;
+import business.ItemISlotClassifier;
+import business.PanelGuard;
+import business.PanelStateDetector;
+import business.IPanelWarning;
+import business.SlotCountReader;
+import business.InventoryAnalyzer;
 import model.GamePanel;
 import model.InventoryObject;
 import model.SlotGrid;
@@ -28,13 +28,13 @@ import java.util.Set;
  *
  * @author Administrator
  */
-public class uidesigntest extends javax.swing.JFrame implements panelWarning {
+public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
 
-    private final captureGameWindow capture = new captureGameWindow();
-    private final panelStateDetector panelDetector = new panelStateDetector(capture);
-    private final panelGuard panelGuard = new panelGuard(panelDetector, this);
-    private final inventoryAnalyzer analyzer = new inventoryAnalyzer(capture, new itemSlotClassifier());
-    private final goldReader goldReader = new goldReader(capture);
+    private final CaptureGameWindow capture = new CaptureGameWindow();
+    private final PanelStateDetector panelDetector = new PanelStateDetector(capture);
+    private final PanelGuard panelGuard = new PanelGuard(panelDetector, this);
+    private final InventoryAnalyzer analyzer = new InventoryAnalyzer(capture, new ItemISlotClassifier());
+    private final GoldReader goldReader = new GoldReader(capture);
     /** Kartın "Malzeme" satırında bitmeye en yakını gösterilen eşyalar; yeni malzeme buraya eklenir */
     private static final Set<InventoryObject.STATUS> MATERIALS = EnumSet.of(
             InventoryObject.STATUS.WOLF, InventoryObject.STATUS.GENIE, InventoryObject.STATUS.GENIE_HAMMER);
@@ -120,10 +120,10 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
 
     /** Analiz sonucunu karta yazar: para, malzeme, Bus, MS ve Details altında her slot */
     private void showInventory(SlotGrid grid, List<InventoryObject> slots, long gold) {
-        Map<InventoryObject.STATUS, Integer> totals = inventoryAnalyzer.totals(slots);
+        Map<InventoryObject.STATUS, Integer> totals = InventoryAnalyzer.totals(slots);
 
         coinLbl.setText(gold == goldReader.UNREADABLE ? "?" : String.format("%,d", gold));
-        Map.Entry<InventoryObject.STATUS, Integer> material = inventoryAnalyzer.lowest(totals, MATERIALS);
+        Map.Entry<InventoryObject.STATUS, Integer> material = InventoryAnalyzer.lowest(totals, MATERIALS);
         materialLbl.setText(material == null ? EMPTY_VALUE
                 : material.getKey().getDisplayName() + " " + material.getValue());
         busLbl.setText(countText(totals.getOrDefault(InventoryObject.STATUS.BUS, 0)));
@@ -172,7 +172,7 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
     }
 
     private static String countText(int count) {
-        return count == slotCountReader.UNREADABLE ? "?" : String.valueOf(count);
+        return count == SlotCountReader.UNREADABLE ? "?" : String.valueOf(count);
     }
 
     /** space: boş, item: tanınmayan eşya, diğerleri: "BUS x7" gibi eşya adı ve adedi */
@@ -183,7 +183,7 @@ public class uidesigntest extends javax.swing.JFrame implements panelWarning {
             case ITEM:
                 return "item";
             default:
-                String count = slot.getCount() == slotCountReader.UNREADABLE ? "?" : String.valueOf(slot.getCount());
+                String count = slot.getCount() == SlotCountReader.UNREADABLE ? "?" : String.valueOf(slot.getCount());
                 return slot.getName() + " x" + count;
         }
     }

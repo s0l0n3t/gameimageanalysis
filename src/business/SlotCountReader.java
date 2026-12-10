@@ -16,7 +16,7 @@ import java.util.Map;
  * <p>
  * Yeni bir rakam deseni eklemek için {@link #DIGITS} tablosuna bir satır eklemek yeterlidir.
  */
-public class slotCountReader {
+public class SlotCountReader {
 
     /** Slotta adet yazısı yoksa (yığılmayan eşya) dönen değer */
     public static final int NO_COUNT = 1;

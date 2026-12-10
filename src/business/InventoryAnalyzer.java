@@ -13,15 +13,15 @@ import java.util.Set;
 
 /**
  * Bir slot ızgarasını oyundan yakalar ve her slotu sınıflandırır.
- * Yakalama {@link captureGameWindow}, sınıflandırma {@link slotClassifier} ile yapılır;
+ * Yakalama {@link CaptureGameWindow}, sınıflandırma {@link ISlotClassifier} ile yapılır;
  * ikisi de dışarıdan verildiği için farklı bir sınıflandırıcıyla kolayca değiştirilebilir.
  */
-public class inventoryAnalyzer {
+public class InventoryAnalyzer {
 
-    private final captureGameWindow capture;
-    private final slotClassifier classifier;
+    private final CaptureGameWindow capture;
+    private final ISlotClassifier classifier;
 
-    public inventoryAnalyzer(captureGameWindow capture, slotClassifier classifier) {
+    public InventoryAnalyzer(CaptureGameWindow capture, ISlotClassifier classifier) {
         this.capture = capture;
         this.classifier = classifier;
     }
@@ -50,7 +50,7 @@ public class inventoryAnalyzer {
      * Tanınan her eşyanın envanterdeki toplam adedini döndürür.
      * Üst üste konan eşyalarda yığınların adetleri toplanır; üst üste konmayan eşyalarda (ör. MS)
      * slotta adet yazmaz ve her slot 1 sayılır, böylece toplam eşyanın bulunduğu slot sayısı olur.
-     * Eşyanın slotlarından birinin adedi okunamadıysa toplamı {@link slotCountReader#UNREADABLE} olur.
+     * Eşyanın slotlarından birinin adedi okunamadıysa toplamı {@link SlotCountReader#UNREADABLE} olur.
      *
      * @return eşya tipine göre toplam adet; boş ve tanınmayan slotlar dahil edilmez
      */
@@ -62,8 +62,8 @@ public class inventoryAnalyzer {
                 continue;
             }
             int total = totals.getOrDefault(type, 0);
-            boolean unreadable = total == slotCountReader.UNREADABLE || slot.getCount() == slotCountReader.UNREADABLE;
-            totals.put(type, unreadable ? slotCountReader.UNREADABLE : total + slot.getCount());
+            boolean unreadable = total == SlotCountReader.UNREADABLE || slot.getCount() == SlotCountReader.UNREADABLE;
+            totals.put(type, unreadable ? SlotCountReader.UNREADABLE : total + slot.getCount());
         }
         return totals;
     }
@@ -81,7 +81,7 @@ public class inventoryAnalyzer {
         Map.Entry<InventoryObject.STATUS, Integer> lowest = null;
         for (InventoryObject.STATUS type : among) {
             int total = totals.getOrDefault(type, 0);
-            if (total == slotCountReader.UNREADABLE) {
+            if (total == SlotCountReader.UNREADABLE) {
                 continue;
             }
             if (lowest == null || total < lowest.getValue()) {

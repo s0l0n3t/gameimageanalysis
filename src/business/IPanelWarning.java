@@ -7,10 +7,10 @@ import model.GamePanel;
  * <p>
  * Uyarının nasıl gösterileceği (liste satırı, iletişim kutusu, bildirim, ses vb.) arayüz katmanının işidir;
  * iş katmanı yalnızca bu arayüzü çağırır. Yeni bir gösterim için bu arayüzü uygulayan bir sınıf yazıp
- * {@link panelGuard}'a vermek yeterlidir.
+ * {@link PanelGuard}'a vermek yeterlidir.
  * Arka plan thread'inden çağrılabilir; Swing bileşenine dokunan uygulama işi arayüz thread'ine aktarmalıdır.
  */
-public interface panelWarning {
+public interface IPanelWarning {
 
     /** Panelin kapalı olduğunu bildirir */
     void panelClosed(GamePanel panel);
