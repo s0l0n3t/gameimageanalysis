@@ -1,5 +1,7 @@
 package model;
 
+import Exception.GameException;
+
 import java.awt.*;
 
 /**
@@ -79,7 +81,7 @@ public enum GameRegion {
         int y = bottom ? clientHeight - offsetY - height : offsetY;
 
         if (x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight) {
-            throw new IllegalStateException(name() + " bölgesi oyun ekranına sığmıyor ("
+            throw new GameException(ErrorType.REGION_OUT_OF_SCREEN, name() + " bölgesi oyun ekranına sığmıyor ("
                     + clientWidth + "x" + clientHeight + ")");
         }
         return new Rectangle(x, y, width, height);

@@ -2,6 +2,7 @@ package Infrastructure;
 
 import core.IAppLogger;
 import model.ErrorLog;
+import model.ErrorType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,17 +16,22 @@ public class AppLogger implements IAppLogger {
     /** Kayıt numarası; her hatada bir artar */
     private final AtomicLong nextId = new AtomicLong(1);
 
-    /** @param source hatanın kaydedildiği sınıf (log satırında bu adla görünür) */
+    /** @param source kaydın geldiği sınıf (log satırında bu adla görünür) */
     public AppLogger(Class<?> source) {
         this.logger = LoggerFactory.getLogger(source);
     }
 
     @Override
-    public ErrorLog error(String title, String detail, int status) {
+    public void info(String message) {
+        logger.info(message);
+    }
+
+    @Override
+    public ErrorLog error(ErrorType type, String detail) {
         ErrorLog log = ErrorLog.builder().id(nextId.getAndIncrement())
-                .title(title)
+                .title(type.getTitle())
                 .detail(detail)
-                .status(status)
+                .status(type.getCode())
                 .build();
         logger.error("{}", log.toMap());
         return log;

@@ -5,6 +5,8 @@ import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.WinDef;
 import com.sun.jna.win32.W32APIOptions;
+import Exception.GameException;
+import model.ErrorType;
 import model.GameRegion;
 
 import java.awt.*;
@@ -60,7 +62,7 @@ public class CaptureGameWindow {
     private static Rectangle clientOnScreen() throws Exception {
         WinDef.HWND hwnd = findWindow(GAME_WINDOW_TITLE);
         if (hwnd == null) {
-            throw new IllegalStateException(GAME_WINDOW_TITLE + " penceresi bulunamadı");
+            throw new GameException(ErrorType.GAME_WINDOW_NOT_FOUND, GAME_WINDOW_TITLE + " penceresi bulunamadı");
         }
 
         bringToFront(hwnd);
@@ -93,10 +95,10 @@ public class CaptureGameWindow {
             Thread.sleep(POLL_INTERVAL_MS);
         }
         if (User32Ext.INSTANCE.IsIconic(hwnd) || getClientArea(hwnd).isEmpty()) {
-            throw new IllegalStateException("Oyun penceresi simge durumundan açılamadı; oyunu görev çubuğundan açıp tekrar deneyin");
+            throw new GameException(ErrorType.GAME_WINDOW_NOT_RESTORED, "Oyun penceresi simge durumundan açılamadı; oyunu görev çubuğundan açıp tekrar deneyin");
         }
         if (!hwnd.equals(User32.INSTANCE.GetForegroundWindow())) {
-            throw new IllegalStateException("Oyun penceresi öne getirilemedi; oyunu bir kez tıklayıp tekrar deneyin");
+            throw new GameException(ErrorType.GAME_WINDOW_NOT_FOCUSED, "Oyun penceresi öne getirilemedi; oyunu bir kez tıklayıp tekrar deneyin");
         }
         Thread.sleep(FOCUS_DELAY_MS); // oyunun yeni karesini çizmesi için
     }
@@ -116,7 +118,7 @@ public class CaptureGameWindow {
         Kernel32.INSTANCE.SetLastError(0);
         User32.INSTANCE.ShowWindow(hwnd, User32.SW_RESTORE);
         if (Kernel32.INSTANCE.GetLastError() == ERROR_ACCESS_DENIED) {
-            throw new IllegalStateException("Oyun yönetici olarak çalıştığı için simge durumundan açılamıyor; "
+            throw new GameException(ErrorType.GAME_WINDOW_ACCESS_DENIED, "Oyun yönetici olarak çalıştığı için simge durumundan açılamıyor; "
                     + "oyunu görev çubuğundan açın ya da bu uygulamayı da yönetici olarak çalıştırın");
         }
     }

@@ -1,5 +1,7 @@
 package core;
 
+import Exception.GameException;
+import model.ErrorType;
 import model.GamePanel;
 
 import javax.imageio.ImageIO;
@@ -68,11 +70,11 @@ public class PanelStateDetector {
             String path = MARKER_FOLDER + p.name() + ".png";
             try (InputStream in = PanelStateDetector.class.getResourceAsStream(path)) {
                 if (in == null) {
-                    throw new IllegalStateException(path + " bulunamadı");
+                    throw new GameException(ErrorType.RESOURCE_NOT_FOUND, path + " bulunamadı");
                 }
                 return ImageIO.read(in);
             } catch (IOException e) {
-                throw new IllegalStateException(path + " okunamadı", e);
+                throw new GameException(ErrorType.RESOURCE_UNREADABLE, path + " okunamadı", e);
             }
         });
     }

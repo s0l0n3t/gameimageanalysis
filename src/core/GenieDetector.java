@@ -1,5 +1,7 @@
 package core;
 
+import Exception.GameException;
+import model.ErrorType;
 import model.GenieState;
 
 import javax.imageio.ImageIO;
@@ -124,11 +126,11 @@ public class GenieDetector implements IGenieControlPoint {
             String path = IMAGE_FOLDER + s.name() + ".png";
             try (InputStream in = GenieDetector.class.getResourceAsStream(path)) {
                 if (in == null) {
-                    throw new IllegalStateException(path + " bulunamadı");
+                    throw new GameException(ErrorType.RESOURCE_NOT_FOUND, path + " bulunamadı");
                 }
                 return ImageIO.read(in);
             } catch (IOException e) {
-                throw new IllegalStateException(path + " okunamadı", e);
+                throw new GameException(ErrorType.RESOURCE_UNREADABLE, path + " okunamadı", e);
             }
         });
     }

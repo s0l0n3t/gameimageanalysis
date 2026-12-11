@@ -1,5 +1,7 @@
 package core;
 
+import Exception.GameException;
+import model.ErrorType;
 import model.InventoryObject;
 
 import javax.imageio.ImageIO;
@@ -121,7 +123,7 @@ public class ItemIconRecognizer {
                 }
                 icons.put(status, ImageIO.read(in));
             } catch (IOException e) {
-                throw new IllegalStateException(path + " okunamadı", e);
+                throw new GameException(ErrorType.RESOURCE_UNREADABLE, path + " okunamadı", e);
             }
         }
         return icons;

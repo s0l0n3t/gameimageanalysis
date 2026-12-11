@@ -5,6 +5,7 @@
 package view;
 
 import core.CaptureGameWindow;
+import core.DropTracker;
 import core.GoldReader;
 import core.ItemISlotClassifier;
 import core.NicknameReader;
@@ -13,8 +14,11 @@ import core.PanelStateDetector;
 import core.IPanelWarning;
 import core.IAppLogger;
 import Infrastructure.AppLogger;
+import Exception.GameException;
 import core.SlotCountReader;
 import core.InventoryAnalyzer;
+import model.Drop;
+import model.ErrorType;
 import model.GamePanel;
 import model.InventoryObject;
 import model.SlotGrid;
@@ -22,6 +26,7 @@ import view.theme.Theme;
 
 import javax.swing.*;
 import java.awt.*;
+import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -40,9 +45,20 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     private final GoldReader goldReader = new GoldReader(capture);
     private final NicknameReader nicknameReader = new NicknameReader(capture);
     private final IAppLogger logger = new AppLogger(uidesigntest.class);
+    /** Döngüde düşen eşyaları ve kazanılan coini bellekte tutar; her Start'ta sıfırlanır */
+    private final DropTracker dropTracker = new DropTracker(DROPS);
     /** Kartın "Malzeme" satırında bitmeye en yakını gösterilen eşyalar; yeni malzeme buraya eklenir */
     private static final Set<InventoryObject.STATUS> MATERIALS = EnumSet.of(
             InventoryObject.STATUS.WOLF, InventoryObject.STATUS.GENIE, InventoryObject.STATUS.GENIE_HAMMER);
+    /** Döngü boyunca drop olarak bellekte kaydedilen eşyalar; yeni eşya buraya eklenir */
+    private static final Set<InventoryObject.STATUS> DROPS = EnumSet.of(
+            InventoryObject.STATUS.MS, InventoryObject.STATUS.BUS);
+    /** "Son drop" satırındaki saat biçimi */
+    private static final DateTimeFormatter DROP_TIME = DateTimeFormatter.ofPattern("HH:mm");
+    /** Sayacın önündeki yazı */
+    private static final String RECORDING_TEXT = "recording for ";
+    /** Döngü bir hatayla durunca (Stopped) sayacın önündeki yazı */
+    private static final String RECORDED_TEXT = "recorded ";
     /** Kart boşken değerlerin yerinde gösterilen yazı */
     private static final String EMPTY_VALUE = "-";
     /** Nick okunmadan önce Name satırında gösterilen yazı */
@@ -54,6 +70,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
 
     /** Start'a basıldıktan sonra kontrolü her aralıkta yeniden başlatır; Stop ve Reload durdurur */
     private final Timer checkTimer = new Timer(CHECK_INTERVAL_MS, e -> analyzeInventory());
+    /** Döngü sürerken "recording for" sayacını her saniye günceller */
+    private final Timer recordingTimer = new Timer(1000, e -> showRecordingTime());
+    /** Döngünün başladığı an (ms); sayaç buradan sayar */
+    private long recordingStart;
     /** Süren (ya da son) kontrol; bitmeden yenisi başlatılmaz, Stop / Reload sonucunu yok sayar */
     private SwingWorker<List<InventoryObject>, Void> analysis;
     /** Bu döngüde okunan karakter nicki; okunana kadar her turda denenir, okununca döngü boyunca tekrar okunmaz */
@@ -86,14 +106,28 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     /** Kontrolü hemen bir kez yapar, sonra her {@link #CHECK_INTERVAL_MS} aralığında tekrarlar; buton Stop olur */
     private void startChecking() {
         nickname = ""; // her yeni döngüde nick bir kez yeniden okunur (karakter değişmiş olabilir)
+        dropTracker.reset(); // droplar ve kazanılan coin yeni döngüyle sıfırdan sayılır
+        recordingStart = System.currentTimeMillis();
+        showRecordingTime();
+        recordingTimer.start();
+        logger.info("Kontrol başladı (her " + CHECK_INTERVAL_MS / 1000 + " saniyede bir)");
         setRunning(true);
         analyzeInventory();
         checkTimer.start();
     }
 
-    /** Tekrarlanan kontrolü durdurur, süren kontrolün sonucunu yok sayar; buton Start olur */
-    private void stopChecking() {
+    /**
+     * Tekrarlanan kontrolü durdurur, süren kontrolün sonucunu yok sayar; buton Start olur.
+     * Döngü çalışıyorduysa durma nedeni loglanır.
+     *
+     * @param reason durma nedeni (ör. "Stop'a basıldı", "envanter kapalı")
+     */
+    private void stopChecking(String reason) {
+        if (checkTimer.isRunning()) {
+            logger.info("Kontrol durdu: " + reason);
+        }
         checkTimer.stop();
+        recordingTimer.stop(); // sayaç son değerde kalır
         if (analysis != null) {
             analysis.cancel(false);
         }
@@ -146,12 +180,18 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
                     if (slots != null) {
                         showInventory(SlotGrid.INVENTORY_BAG, slots, gold);
                     } else {
-                        stopChecking(); // envanter kapalı: Stopped ve uyarı kalır, döngü durur
+                        stopChecking("envanter kapalı"); // Stopped ve uyarı kalır, döngü durur
                     }
                 } catch (Exception ex) {
-                    stopChecking(); // hata her turda tekrar açılmasın
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-                    logger.error("Yakalama hatası", cause.getMessage(), IAppLogger.CAPTURE_ERROR);
+                    // Uygulamanın kendi hataları türüyle, diğerleri "beklenmeyen" olarak loglanır
+                    if (cause instanceof GameException gameError) {
+                        logger.error(gameError.getType(), gameError.getMessage());
+                    } else {
+                        logger.error(ErrorType.UNEXPECTED, String.valueOf(cause));
+                    }
+                    showStopped("Hata: " + cause.getMessage());
+                    stopChecking("hata"); // hata her turda tekrar açılmasın
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
                             "Yakalama hatası", JOptionPane.ERROR_MESSAGE);
                 }
@@ -161,27 +201,32 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     }
 
     /**
-     * Panel kapalı uyarısı: kart Stopped (hata) durumuna geçer ve değerler silinir (eski veri uyarıyla karışmasın),
-     * uyarı Details listesine yazılır ve liste açılır.
+     * Panel kapalı uyarısı: kart Stopped (hata) durumuna geçer, uyarı Details listesinin en üstüne yazılır.
+     * Karttaki son değerler silinmez; durmadan önceki bilgiler görünmeye devam eder.
      * Arka plandan çağrıldığı için gösterim arayüz thread'ine aktarılır.
      */
     @Override
     public void panelClosed(GamePanel panel) {
+        logger.error(ErrorType.PANEL_CLOSED, panel.name() + " kapalı; oyunda '" + panel.getHotkey() + "' tuşuyla açılmalı");
         SwingUtilities.invokeLater(() -> {
-            resetCard();
-            setStatus(CardStatus.STOPPED);
-            showNickname(); // nick döngüde bir kez okunur; uyarıda silinmez
-            inventoryListModel.addElement("Envanter: kapalı");
-            inventoryListModel.addElement("Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar deneyin.");
-            showDetails(true);
+            showStopped("Envanter: kapalı",
+                    "Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar deneyin.");
         });
     }
 
-    /** Analiz sonucunu karta yazar: para, malzeme, Bus, MS ve Details altında her slot */
+    /**
+     * Analiz sonucunu karta yazar: döngüde kazanılan coin, malzeme, Bus, MS, son drop;
+     * Details altında en üstte envanterdeki tüm coin, ardından her slot. Droplar bellekte kaydedilir.
+     */
     private void showInventory(SlotGrid grid, List<InventoryObject> slots, long gold) {
         Map<InventoryObject.STATUS, Integer> totals = InventoryAnalyzer.totals(slots);
+        dropTracker.update(totals, gold);
 
-        coinLbl.setText(gold == goldReader.UNREADABLE ? "?" : String.format("%,d", gold));
+        coinLbl.setText(String.format("%,d", dropTracker.getEarnedGold())); // döngü başladığından beri kazanılan
+        Drop lastDrop = dropTracker.lastDrop();
+        if (lastDrop != null) {
+            lastDropLbl.setText(lastDrop.getType().getDisplayName() + " " + lastDrop.getTime().format(DROP_TIME));
+        }
         Map.Entry<InventoryObject.STATUS, Integer> material = InventoryAnalyzer.lowest(totals, MATERIALS);
         materialLbl.setText(material == null ? EMPTY_VALUE
                 : material.getKey().getDisplayName() + " " + material.getValue());
@@ -189,6 +234,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         msLbl.setText(countText(totals.getOrDefault(InventoryObject.STATUS.MS, 0)));
 
         inventoryListModel.clear();
+        inventoryListModel.addElement("Coin: " + (gold == GoldReader.UNREADABLE ? "?" : String.format("%,d", gold))); // envanterdeki tüm coin
         for (int i = 0; i < slots.size(); i++) {
             inventoryListModel.addElement(String.format("Slot %d (%d, %d): %s",
                     i + 1, grid.rowOf(i) + 1, grid.columnOf(i) + 1, describe(slots.get(i))));
@@ -245,6 +291,24 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     }
 
     /**
+     * Döngü bir hatayla durdu: kart Stopped olur, sayaç durup "recorded" ile geçen süreyi gösterir,
+     * Details listesinde yalnızca durma nedeni kalır (coin ve slot satırları kaldırılır) ve liste açılır.
+     * Karttaki son değerler silinmez; durmadan önceki bilgiler görünmeye devam eder.
+     *
+     * @param reasonLines Details'e yazılacak satırlar (sırasıyla)
+     */
+    private void showStopped(String... reasonLines) {
+        recordingTimer.stop();
+        recordingLbl.setText(RECORDED_TEXT + elapsedText(elapsedSeconds()));
+        setStatus(CardStatus.STOPPED);
+        inventoryListModel.clear();
+        for (String line : reasonLines) {
+            inventoryListModel.addElement(line);
+        }
+        showDetails(true);
+    }
+
+    /**
      * Details altındaki envanter listesini açar / kapatır.
      * Kartın genişliği formdaki değerde kalır. Yüksekliği, liste kapalıyken içeriğin yüksekliğidir;
      * liste açılınca kart {@link #DETAILS_HEIGHT} kadar uzar ve liste bu alanı doldurur.
@@ -257,6 +321,30 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         imagePanel.setPreferredSize(new Dimension(cardWidth, closedHeight + (visible ? DETAILS_HEIGHT : 0)));
         getContentPane().revalidate();
         getContentPane().repaint();
+    }
+
+    /** "recording for" satırına döngünün başından beri geçen süreyi yazar */
+    private void showRecordingTime() {
+        recordingLbl.setText(RECORDING_TEXT + elapsedText(elapsedSeconds()));
+    }
+
+    /** Döngünün başından beri geçen saniye */
+    private long elapsedSeconds() {
+        return (System.currentTimeMillis() - recordingStart) / 1000;
+    }
+
+    /** Süreyi okunur yazar: 45 sec, 1 min 1 sec, 1 h 2 min 3 sec */
+    private static String elapsedText(long seconds) {
+        long hours = seconds / 3600;
+        long minutes = seconds % 3600 / 60;
+        long secs = seconds % 60;
+        if (hours > 0) {
+            return hours + " h " + minutes + " min " + secs + " sec";
+        }
+        if (minutes > 0) {
+            return minutes + " min " + secs + " sec";
+        }
+        return secs + " sec";
     }
 
     private static String countText(int count) {
@@ -531,15 +619,16 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
 
     private void startBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_startBtnActionPerformed
         if (checkTimer.isRunning()) {
-            stopChecking();
+            stopChecking("Stop'a basıldı");
         } else {
             startChecking();
         }
     }//GEN-LAST:event_startBtnActionPerformed
 
     private void reloadBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_reloadBtnActionPerformed
-        stopChecking();
+        stopChecking("Reload'a basıldı");
         resetCard();
+        recordingLbl.setText(RECORDING_TEXT + EMPTY_VALUE);
     }//GEN-LAST:event_reloadBtnActionPerformed
 
     private void detailsLblMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_detailsLblMouseClicked

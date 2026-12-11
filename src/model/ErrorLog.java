@@ -4,6 +4,7 @@ package model;
 import lombok.*;
 
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 /**
@@ -13,6 +14,9 @@ import java.util.Map;
 @Getter
 @Setter
 public class ErrorLog {
+    /** Kayıtta zamanın yazılış biçimi: saniyeye kadar, milisaniye ve saat dilimi olmadan */
+    private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
     private ZonedDateTime timestamp;
     private long id;
     private String title;
@@ -31,7 +35,7 @@ public class ErrorLog {
     /** Kaydı alan adı - değer olarak verir; boş (null) alanlar "null" yazılır (Map.of null kabul etmez) */
     public Map<String, String> toMap() {
         return Map.of(
-                "timestamp", timestamp.toString(),
+                "timestamp", timestamp.format(TIMESTAMP_FORMAT),
                 "id", String.valueOf(id),
                 "status", String.valueOf(status),
                 "title", String.valueOf(title),
