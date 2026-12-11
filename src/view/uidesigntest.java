@@ -222,10 +222,24 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         getRootPane().putClientProperty("JRootPane.titleBarShowMaximize", false);
         // Pencere kenarlarından boyutlandırılamaz
         setResizable(false);
+        setIconImages(Theme.appIcons()); // pencere ve görev çubuğu simgesi
 
         dailyChartPanel.add(dailyChart);
         AppLogger.publishTo(apiPublisher); // bundan sonraki log satırları ve hatalar REST API'ye de gider
         apiPublisher.onChange(() -> SwingUtilities.invokeLater(this::showApiRecords));
+        // Tablo başlığı formun bileşeni değil (tablo kendisi oluşturur); sıralama olayları burada bağlanır
+        apiTable.getTableHeader().addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent evt) {
+                apiHeaderClicked(evt);
+            }
+        });
+        apiTable.getTableHeader().addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+            @Override
+            public void mouseMoved(java.awt.event.MouseEvent evt) {
+                apiHeaderMoved(evt);
+            }
+        });
         periodChartPanel.add(periodChart);
         applyTheme();
         resetCard();
@@ -551,7 +565,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
      * Prev daha yeni, Next daha eski kayıtlara geçer; sayfa sayısı değişince sayfa sınırda tutulur.
      */
     private void showApiRecords() {
-        List<ApiRecord> records = apiPublisher.records();
+        List<ApiRecord> records = apiModel.sort(apiPublisher.records());
         int pages = Math.max(1, (records.size() + apiPageSize - 1) / apiPageSize);
         apiPage = Math.max(0, Math.min(apiPage, pages - 1));
         int from = apiPage * apiPageSize;
@@ -573,6 +587,40 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         apiPanel.setPreferredSize(new Dimension(apiPanel.getPreferredSize().width, height));
         contentPanel.revalidate();
         contentPanel.repaint();
+    }
+
+    /**
+     * Sıralanabilen sütunun başlığındaki ok: sırasızken ⇅, artanda ↑, azalanda ↓; hepsi başlık yazısıyla aynı soluk renkte.
+     * Sıralanmayan sütunda ok yoktur.
+     */
+    private Icon sortIcon(int column) {
+        if (!ApiRecordTableModel.Column.values()[column].isSortable()) {
+            return null;
+        }
+        return switch (apiModel.sortOrder(column)) {
+            case ASCENDING -> new LineIcon(LineIcon.Shape.SORT_UP, Theme.TEXT_SECONDARY, Theme.SORT_ICON_SIZE);
+            case DESCENDING -> new LineIcon(LineIcon.Shape.SORT_DOWN, Theme.TEXT_SECONDARY, Theme.SORT_ICON_SIZE);
+            case UNSORTED -> new LineIcon(LineIcon.Shape.SORT, Theme.TEXT_SECONDARY, Theme.SORT_ICON_SIZE);
+        };
+    }
+
+    /** Sıralanabilen sütunun başlığına basılınca tablo o sütuna göre sıralanır ve ilk sayfaya dönülür */
+    private void apiHeaderClicked(java.awt.event.MouseEvent evt) {
+        int column = apiTable.columnAtPoint(evt.getPoint());
+        if (column < 0 || !ApiRecordTableModel.Column.values()[column].isSortable()) {
+            return;
+        }
+        apiModel.toggleSort(column);
+        apiPage = 0;
+        showApiRecords();
+        apiTable.getTableHeader().repaint();
+    }
+
+    /** Sıralanabilen sütunun başlığında el imleci görünür; başlığın rengi değişmez */
+    private void apiHeaderMoved(java.awt.event.MouseEvent evt) {
+        int column = apiTable.columnAtPoint(evt.getPoint());
+        boolean sortable = column >= 0 && ApiRecordTableModel.Column.values()[column].isSortable();
+        apiTable.getTableHeader().setCursor(sortable ? Theme.HAND_CURSOR : Cursor.getDefaultCursor());
     }
 
     /** "rows" yazısı yalnız seçili sayfa boyutunun yanında durur: "10 rows  15" → "10  15 rows" */
@@ -746,7 +794,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         Theme.styleCardTable(apiTable, apiScroll, index -> {
             LineIcon.Shape icon = ApiRecordTableModel.Column.values()[index].getIcon();
             return icon == null ? null : new LineIcon(icon, Theme.TEXT_SECONDARY, Theme.TABLE_ICON_SIZE);
-        });
+        }, this::sortIcon);
         for (ApiRecordTableModel.Column column : ApiRecordTableModel.Column.values()) {
             apiTable.getColumnModel().getColumn(column.ordinal()).setPreferredWidth(column.getWidth());
         }

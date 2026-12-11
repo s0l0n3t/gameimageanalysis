@@ -101,6 +101,32 @@ public class LineIcon implements Icon {
                 g.draw(new Line2D.Float(6.5f, 9.5f, 9.5f, 9.5f));
             }
         },
+        /** Yukarı ve aşağı oklar yan yana (sıralanabilir, sıralı değil) */
+        SORT {
+            @Override
+            void draw(Graphics2D g) {
+                g.draw(new Line2D.Float(5, 3, 5, 13));
+                g.draw(polyline(2, 6, 5, 3, 8, 6));
+                g.draw(new Line2D.Float(11, 3, 11, 13));
+                g.draw(polyline(8, 10, 11, 13, 14, 10));
+            }
+        },
+        /** Yukarı ok (artan sıralama) */
+        SORT_UP {
+            @Override
+            void draw(Graphics2D g) {
+                g.draw(new Line2D.Float(8, 3, 8, 13));
+                g.draw(polyline(4, 7, 8, 3, 12, 7));
+            }
+        },
+        /** Aşağı ok (azalan sıralama) */
+        SORT_DOWN {
+            @Override
+            void draw(Graphics2D g) {
+                g.draw(new Line2D.Float(8, 3, 8, 13));
+                g.draw(polyline(4, 9, 8, 13, 12, 9));
+            }
+        },
         /** Takvim (günlük özet) */
         CALENDAR {
             @Override

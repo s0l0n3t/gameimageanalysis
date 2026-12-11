@@ -2,11 +2,15 @@ package view.theme;
 
 import com.formdev.flatlaf.FlatLightLaf;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.font.TextAttribute;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
 
@@ -70,6 +74,10 @@ public final class Theme {
     // Lisans: resources/fonts/Inter-OFL.txt. Yazı tipini değiştirmek için dosyaları değiştirmek yeterlidir.
     /** Yazı tipi dosyalarının classpath'teki klasörü */
     private static final String FONT_FOLDER = "/fonts/";
+    /** Uygulamanın simgesi (pencere ve görev çubuğu); kare görüntü */
+    private static final String APP_ICON_FILE = "/app/icon.png";
+    /** Windows'un pencere / görev çubuğu / Alt+Tab için seçtiği simge boyları */
+    private static final int[] APP_ICON_SIZES = {16, 20, 24, 32, 40, 48, 64, 128, 256};
     /** Normal kalınlık (şu an kullanılmıyor; ince yazı gerektiğinde buradan türetilir) */
     public static final Font FONT_FACE_REGULAR = loadFont("Inter-Regular.ttf");
     /** Biraz kalın: gövde yazıları */
@@ -153,6 +161,8 @@ public final class Theme {
     public static final int CARD_FOOTER_HEIGHT = 34;
     /** Tablo başlığı ve kategori hücresindeki simgenin boyu */
     public static final int TABLE_ICON_SIZE = 13;
+    /** Tablo başlığındaki sıralama okunun boyu */
+    public static final int SORT_ICON_SIZE = 11;
     /** Pencere içeriğinin fare tekerleğiyle bir adımda kaydığı mesafe */
     public static final int WINDOW_SCROLL_STEP = 24;
     /** Kart içindeki kaydırma çubuğunun tutamacı */
@@ -197,6 +207,26 @@ public final class Theme {
         UIManager.put("Label.foreground", TEXT_PRIMARY);
         UIManager.put("Component.accentColor", ACCENT);
         UIManager.put("TitlePane.background", HEADER_BG);
+    }
+
+    /**
+     * Uygulamanın simgesi, Windows'un kullandığı her boyda yumuşak küçültülmüş olarak
+     * (pencere başlığı, görev çubuğu ve Alt+Tab en uygun boyu kendisi seçer).
+     */
+    public static List<Image> appIcons() {
+        try (InputStream in = Theme.class.getResourceAsStream(APP_ICON_FILE)) {
+            if (in == null) {
+                throw new IllegalStateException(APP_ICON_FILE + " bulunamadı");
+            }
+            BufferedImage icon = ImageIO.read(in);
+            List<Image> icons = new ArrayList<>();
+            for (int size : APP_ICON_SIZES) {
+                icons.add(icon.getScaledInstance(size, size, Image.SCALE_SMOOTH));
+            }
+            return icons;
+        } catch (IOException e) {
+            throw new IllegalStateException(APP_ICON_FILE + " okunamadı", e);
+        }
     }
 
     /**
@@ -296,7 +326,29 @@ public final class Theme {
         list.setOpaque(false);
         list.setFont(FONT_SMALL);
         list.setForeground(TEXT_SECONDARY);
-        ((JComponent) list.getCellRenderer()).setOpaque(false);
+        // Uzun satırlar (ör. hata açıklaması) sağa taşmaz, kelime sonundan alt satıra geçer; satır tamamı görünür
+        JTextArea cell = new JTextArea();
+        cell.setLineWrap(true);
+        cell.setWrapStyleWord(true);
+        cell.setOpaque(false);
+        cell.setFont(FONT_SMALL);
+        cell.setForeground(TEXT_SECONDARY);
+        cell.setBorder(UIManager.getBorder("List.cellNoFocusBorder"));
+        list.setCellRenderer((l, value, index, selected, focus) -> {
+            cell.setText(String.valueOf(value));
+            // Satırın boyu listenin görünen genişliğine göre hesaplanır
+            cell.setSize(Math.max(scrollPane.getViewport().getWidth(), 1), Short.MAX_VALUE);
+            return cell;
+        });
+        scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        // Genişlik değişince satır boyları yeniden hesaplanır (JList boyları önbellekte tutar)
+        scrollPane.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                list.setFixedCellHeight(0);
+                list.setFixedCellHeight(-1);
+            }
+        });
         styleCardScroll(scrollPane);
     }
 
@@ -320,8 +372,12 @@ public final class Theme {
     /**
      * Başlık şeritli kartın ({@link #styleHeaderCard}) içindeki tablo: sütun başlıkları şeridin içinde soluk ve küçük,
      * satırlar kart zemininde, aralarında ince çizgi; dikey çizgi, çerçeve ve seçim vurgusu yok.
+     *
+     * @param headerIcon başlık yazısının solundaki simge (sütun sırasıyla; yoksa null)
+     * @param sortIcon   başlık yazısının sağındaki sıralama oku (sütun sırasıyla; sıralanmayan sütunda null)
      */
-    public static void styleCardTable(JTable table, JScrollPane scrollPane, IntFunction<Icon> headerIcon) {
+    public static void styleCardTable(JTable table, JScrollPane scrollPane, IntFunction<Icon> headerIcon,
+                                      IntFunction<Icon> sortIcon) {
         table.setOpaque(false);
         table.setFont(FONT_TABLE);
         table.setForeground(TEXT_PRIMARY);
@@ -347,7 +403,17 @@ public final class Theme {
             label.setFont(FONT_TABLE_SMALL);
             label.setForeground(TEXT_SECONDARY);
             label.setIconTextGap(INFO_ICON_GAP);
-            return label;
+            Icon sort = sortIcon.apply(column);
+            if (sort == null) {
+                return label;
+            }
+            // Sıralama oku yazının hemen sağında; ikisi dikeyde ortalı
+            Box cell = Box.createHorizontalBox();
+            cell.add(label);
+            cell.add(Box.createHorizontalStrut(INFO_ICON_GAP));
+            cell.add(new JLabel(sort));
+            cell.add(Box.createHorizontalGlue());
+            return cell;
         });
 
         scrollPane.setOpaque(false);
