@@ -87,6 +87,11 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private static final int API_VISIBLE_ROWS = 10;
     /** Gönderim kartının en kısa boyu: ana kartın kapalı (Details kapalı) boyu; satırlar sığmazsa kart aşağı uzar */
     private int apiCardMinHeight;
+    /** Gönderim tablosunun hücrelerinde tekrar kullanılan bileşenler ({@link #createTableCells}) */
+    private final JLabel categoryLabel = new JLabel();
+    private final Map<SendStatus, JLabel> statusBadges = new EnumMap<>(SendStatus.class);
+    private final Map<SendStatus, JPanel> statusCells = new EnumMap<>(SendStatus.class);
+    private JPanel logsCell;
     /**
      * Drop olarak izlenen eşyalar; yeni eşya buraya eklenir.
      * Yazıldığı sıra korunur: günlük kartta bu sırayla yazılır ("1 MS 2 BUS").
@@ -531,8 +536,9 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     /** Kartın yüksekliğini değiştirir; altındaki günlük kart da birlikte kayar */
     private void setCardHeight(int height) {
         imagePanel.setPreferredSize(new Dimension(cardWidth, height));
-        getContentPane().revalidate();
-        getContentPane().repaint();
+        // Yalnız yerleşim yenilenir: boyu / yeri değişen kartlar kendi eski ve yeni alanlarını yeniden çizer.
+        // Bütün pencere yeniden çizilmez; sağdaki kartlar (ör. gönderim tablosu) her karede çizilirse animasyon takılır.
+        contentPanel.revalidate();
     }
 
     /**
@@ -631,33 +637,47 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         }
     }
 
+    /**
+     * Tablo hücrelerinin bileşenlerini bir kez oluşturur; hücreler her çizimde bunları yeniden kullanır.
+     * Tablo pencere her yeniden çizildiğinde (ör. Details açılırken her karede) çizildiği için hücre başına yeni
+     * bileşen ve stil oluşturmak animasyonu takıldırır.
+     */
+    private void createTableCells() {
+        categoryLabel.setFont(Theme.FONT_TABLE);
+        categoryLabel.setIconTextGap(Theme.INFO_ICON_GAP);
+        for (SendStatus status : SendStatus.values()) {
+            JLabel badge = new JLabel();
+            SendStatusBadge.style(badge, status);
+            badge.setFont(Theme.FONT_TABLE_BADGE);
+            statusBadges.put(status, badge);
+            statusCells.put(status, tableCell(badge));
+        }
+        JButton logs = new JButton("Logs"); // tablo modelinde Logs sütununun değeri
+        Theme.styleButton(logs);
+        logs.setIcon(Theme.linkIcon(Theme.TEXT_PRIMARY, Theme.LINK_ICON_SIZE));
+        logs.setIconTextGap(Theme.INFO_ICON_GAP);
+        logsCell = tableCell(logs);
+    }
+
     private Component categoryCell(JTable table, Object value, boolean selected, boolean focus, int row, int column) {
         ApiCategory category = apiModel.recordAt(row).getCategory();
         Color color = ApiRecordTableModel.categoryColor(category);
-        JLabel label = new JLabel(String.valueOf(value), new LineIcon(ApiRecordTableModel.categoryIcon(category),
-                color, Theme.TABLE_ICON_SIZE), SwingConstants.LEADING);
-        label.setFont(Theme.FONT_TABLE);
-        label.setForeground(color);
-        label.setIconTextGap(Theme.INFO_ICON_GAP);
-        return label;
+        categoryLabel.setText(String.valueOf(value));
+        categoryLabel.setIcon(new LineIcon(ApiRecordTableModel.categoryIcon(category), color, Theme.TABLE_ICON_SIZE));
+        categoryLabel.setForeground(color);
+        return categoryLabel;
     }
 
     /** Status sütunu: gönderim durumunun rozeti; üstüne gelince sunucunun yanıtı (ör. "HTTP 200") görünür */
     private Component statusCell(JTable table, Object value, boolean selected, boolean focus, int row, int column) {
-        JLabel badge = new JLabel();
-        SendStatusBadge.style(badge, (SendStatus) value);
-        badge.setFont(Theme.FONT_TABLE_BADGE);
-        badge.setToolTipText(apiModel.recordAt(row).getResponse());
-        return tableCell(badge);
+        SendStatus status = (SendStatus) value;
+        statusBadges.get(status).setToolTipText(apiModel.recordAt(row).getResponse());
+        return statusCells.get(status);
     }
 
     /** Logs sütunu: tıklanınca satırın gönderilen verisini açan buton (tıklama apiTableMouseClicked'te) */
     private Component logsCell(JTable table, Object value, boolean selected, boolean focus, int row, int column) {
-        JButton button = new JButton(String.valueOf(value));
-        Theme.styleButton(button);
-        button.setIcon(Theme.linkIcon(Theme.TEXT_PRIMARY, Theme.LINK_ICON_SIZE));
-        button.setIconTextGap(Theme.INFO_ICON_GAP);
-        return tableCell(button);
+        return logsCell;
     }
 
     /** Tablo hücresine konan bileşeni dikeyde ortalar, solda tutar */
@@ -798,6 +818,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         for (ApiRecordTableModel.Column column : ApiRecordTableModel.Column.values()) {
             apiTable.getColumnModel().getColumn(column.ordinal()).setPreferredWidth(column.getWidth());
         }
+        createTableCells();
         apiTable.getColumnModel().getColumn(ApiRecordTableModel.Column.CATEGORY.ordinal()).setCellRenderer(this::categoryCell);
         apiTable.getColumnModel().getColumn(ApiRecordTableModel.Column.STATUS.ordinal()).setCellRenderer(this::statusCell);
         apiTable.getColumnModel().getColumn(ApiRecordTableModel.Column.LOGS.ordinal()).setCellRenderer(this::logsCell);

@@ -341,10 +341,17 @@ public final class Theme {
             return cell;
         });
         scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        // Genişlik değişince satır boyları yeniden hesaplanır (JList boyları önbellekte tutar)
+        // Genişlik değişince satır boyları yeniden hesaplanır (JList boyları önbellekte tutar). Yalnız boy değişince
+        // (ör. Details açılıp kapanırken her karede) hesaplanmaz; yoksa dolu listede animasyon takılır.
         scrollPane.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+            private int width;
+
             @Override
             public void componentResized(java.awt.event.ComponentEvent e) {
+                if (e.getComponent().getWidth() == width) {
+                    return;
+                }
+                width = e.getComponent().getWidth();
                 list.setFixedCellHeight(0);
                 list.setFixedCellHeight(-1);
             }
