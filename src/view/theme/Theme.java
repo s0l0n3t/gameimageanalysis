@@ -4,8 +4,11 @@ import com.formdev.flatlaf.FlatLightLaf;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.font.TextAttribute;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Map;
+import java.util.function.IntFunction;
 
 /**
  * Uygulamanın tüm görünüm ayarları: renkler, yazı tipleri ve boşluklar.
@@ -79,6 +82,17 @@ public final class Theme {
     public static final Font FONT_APP_TITLE = FONT_FACE_BOLD.deriveFont(18f);
     public static final Font FONT_SECTION_TITLE = FONT_FACE_BOLD.deriveFont(15f);
     public static final Font FONT_BADGE = FONT_FACE_BOLD.deriveFont(12f);
+    /** Tıklanabilir öğelerin üstünde görünen Windows el imleci */
+    public static final Cursor HAND_CURSOR = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
+    /** Kart içindeki tablonun satır yazısı */
+    public static final Font FONT_TABLE = FONT_FACE_MEDIUM.deriveFont(11.5f);
+    /** Kart içindeki tablonun başlık yazısı */
+    public static final Font FONT_TABLE_SMALL = FONT_FACE_MEDIUM.deriveFont(11f);
+    /** Kart içindeki tablonun rozet yazısı */
+    public static final Font FONT_TABLE_BADGE = FONT_FACE_BOLD.deriveFont(11f);
+    /** Kartlardaki büyük değer (ör. "1 MS 2 BUS"): orta kalınlık, büyük boyutta Inter gibi hafif sıkı harf aralığı */
+    public static final Font FONT_METRIC = FONT_FACE_MEDIUM.deriveFont(16f)
+            .deriveFont(Map.of(TextAttribute.TRACKING, -0.015f));
 
     // ------------------------------------------------------------------
     // Ölçüler
@@ -89,6 +103,42 @@ public final class Theme {
     public static final int DOT_SIZE = 8;
     /** Durum noktası ile yazı arasındaki boşluk */
     public static final int DOT_GAP = 5;
+    /** Bilgi simgesinin (ⓘ) çapı; tek sayı olmalı ki "i" çizgisi tam bir pikselin ortasına düşsün (keskin görünür) */
+    public static final int INFO_ICON_SIZE = 15;
+    /** Bilgi simgesi ile yazı arasındaki boşluk */
+    public static final int INFO_ICON_GAP = 6;
+    /** Dışarı açma simgesinin (kare ve köşeden çıkan ok) boyu */
+    public static final int LINK_ICON_SIZE = 12;
+
+    // ------------------------------------------------------------------
+    // Hareket
+    // ------------------------------------------------------------------
+    /** Açılıp kapanan alanların hareket süresi (ms) */
+    public static final int ANIMATION_MS = 280;
+    /** Hareketin kare aralığı (ms): saniyede ~60 kare */
+    private static final int ANIMATION_FRAME_MS = 16;
+
+    /**
+     * from'dan to'ya Apple tarzı yumuşak geçiş: hızlı başlar, sona doğru yavaşlayarak süzülür (ease-out).
+     * Her karede step yeni değerle çağrılır, son kare tam to'dur; ardından done çalışır. Arayüz thread'inde çalışır.
+     *
+     * @return geçişin zamanlayıcısı; yarıda yeni bir geçiş başlatılacaksa önce durdurulur
+     */
+    public static Timer animate(int from, int to, java.util.function.IntConsumer step, Runnable done) {
+        long start = System.nanoTime();
+        Timer timer = new Timer(ANIMATION_FRAME_MS, null);
+        timer.addActionListener(e -> {
+            double t = Math.min(1, (System.nanoTime() - start) / 1e6 / ANIMATION_MS);
+            double eased = 1 - Math.pow(1 - t, 3); // ease-out cubic: sonda uzun süre neredeyse durmaz
+            step.accept((int) Math.round(from + (to - from) * eased));
+            if (t >= 1) {
+                timer.stop();
+                done.run();
+            }
+        });
+        timer.start();
+        return timer;
+    }
     /** Kart köşe yuvarlaklığı (çap) */
     public static final int CARD_ARC = 14;
     /** Kart gölgesinin dışa taşma genişliği (0 = gölge yok, yalnızca çerçeve çizgisi) */
@@ -97,6 +147,42 @@ public final class Theme {
     public static final Color CARD_LINE = BORDER;
     /** Kart içindeki liste çerçevesinin köşe yuvarlaklığı (çap) */
     public static final int LIST_ARC = 10;
+    /** Başlıklı kartta başlık şeridinin yüksekliği (kartın üst kenarından) */
+    public static final int CARD_HEADER_HEIGHT = 34;
+    /** Sayfalı tablo kartının alt şeridinin yüksekliği (sayfa butonları bu şeridin ortasında durur) */
+    public static final int CARD_FOOTER_HEIGHT = 34;
+    /** Tablo başlığı ve kategori hücresindeki simgenin boyu */
+    public static final int TABLE_ICON_SIZE = 13;
+    /** Pencere içeriğinin fare tekerleğiyle bir adımda kaydığı mesafe */
+    public static final int WINDOW_SCROLL_STEP = 24;
+    /** Kart içindeki kaydırma çubuğunun tutamacı */
+    public static final Color SCROLL_THUMB = new Color(BORDER.getRed(), BORDER.getGreen(), BORDER.getBlue(), 150);
+    /** Kaydırma çubuğunun tutamacı: üstüne gelince / sürüklerken */
+    public static final Color SCROLL_THUMB_ACTIVE = BORDER;
+    /** Seçili segmentin (ör. "15 rows") köşe yuvarlaklığı (çap) */
+    public static final int SEGMENT_ARC = 8;
+    /** Seçili segmentin ince, yarı saydam çerçevesi */
+    public static final Color SEGMENT_BORDER = new Color(BORDER.getRed(), BORDER.getGreen(), BORDER.getBlue(), 140);
+    /** Seçili segmentin altındaki çok hafif gölge */
+    public static final Color SEGMENT_SHADOW = new Color(0, 0, 0, 22);
+    /** Segmentin iç boşluğu */
+    public static final Insets SEGMENT_PADDING = new Insets(3, 8, 3, 8);
+    /** Başlıklı kartta başlık şeridinin zemini */
+    public static final Color CARD_HEADER_BG = HEADER_BG;
+    /** Çizgi grafiğin çizgisi */
+    public static final Color CHART_LINE = TEXT_SECONDARY;
+    /** Çizgi grafiğin altındaki alan: çizgi renginin çok saydam hali */
+    public static final Color CHART_FILL = new Color(CHART_LINE.getRed(), CHART_LINE.getGreen(), CHART_LINE.getBlue(), 18);
+    /** Çizgi grafiğin ekseni */
+    public static final Color CHART_AXIS = BORDER;
+    /** Çubuk grafiğin çubukları */
+    public static final Color CHART_BAR = TEXT_SECONDARY;
+    /** Çubukların üst köşe yuvarlaklığı (çap) */
+    public static final int CHART_BAR_ARC = 4;
+    /** Kart içindeki tablonun satır yüksekliği */
+    public static final int TABLE_ROW_HEIGHT = 36;
+    /** Tablo satırları arasındaki çizgi */
+    public static final Color TABLE_GRID = NEUTRAL_BG;
 
     // ------------------------------------------------------------------
     // Kurulum
@@ -125,7 +211,12 @@ public final class Theme {
             }
             Font font = Font.createFont(Font.TRUETYPE_FONT, in);
             GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
-            return font;
+            // Swing harf çifti aralıklarını (kerning) ve ligatürleri kendiliğinden uygulamaz;
+            // Inter bunlarla tasarlandığı için açılmazsa harf aralıkları düzensiz ve eski görünür.
+            // Buradan türeyen tüm yazı tipleri bu ayarı taşır.
+            return font.deriveFont(Map.of(
+                    TextAttribute.KERNING, TextAttribute.KERNING_ON,
+                    TextAttribute.LIGATURES, TextAttribute.LIGATURES_ON));
         } catch (IOException | FontFormatException e) {
             throw new IllegalStateException(path + " okunamadı", e);
         }
@@ -174,6 +265,30 @@ public final class Theme {
     }
 
     /**
+     * Üstünde başlık şeridi olan kart: {@link #styleCard} gibi, ayrıca üstte {@link #CARD_HEADER_HEIGHT} yüksekliğinde
+     * {@link #CARD_HEADER_BG} zeminli, alt çizgili bir şerit çizilir. Başlık yazısı formda bu şeridin içine yerleştirilir.
+     */
+    public static void styleHeaderCard(JPanel panel) {
+        styleCard(panel);
+        panel.setBorder(new RoundedBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE,
+                CARD_HEADER_HEIGHT, CARD_HEADER_BG));
+    }
+
+    /** Pencerenin kartları taşıyan, dikey kaydırılan içeriği: çerçevesiz, pencere zemininde */
+    public static void styleWindowScroll(JScrollPane scrollPane) {
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.getViewport().setBackground(WINDOW_BG);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(WINDOW_SCROLL_STEP);
+    }
+
+    /** Sayfalı tablo kartı: başlık şeridinde sütun başlıkları, alt şeritte sayfa butonları */
+    public static void styleTableCard(JPanel panel) {
+        styleCard(panel);
+        panel.setBorder(new RoundedBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE,
+                CARD_HEADER_HEIGHT, CARD_FOOTER_HEIGHT, CARD_HEADER_BG));
+    }
+
+    /**
      * Kart içinde kullanılan liste: küçük, soluk yazı (kartın "Coin" gibi anahtar yazılarıyla aynı renk)
      * ve hafif gölgeli, gri, yuvarlak çerçeve.
      */
@@ -182,16 +297,210 @@ public final class Theme {
         list.setFont(FONT_SMALL);
         list.setForeground(TEXT_SECONDARY);
         ((JComponent) list.getCellRenderer()).setOpaque(false);
+        styleCardScroll(scrollPane);
+    }
+
+    /** Kart içinde kullanılan, salt okunur metin alanı (ör. gönderilen veri): {@link #styleCardList} ile aynı çerçeve */
+    public static void styleCardText(JTextArea text, JScrollPane scrollPane) {
+        text.setOpaque(false);
+        text.setFont(FONT_SMALL);
+        text.setForeground(TEXT_PRIMARY);
+        text.setBorder(BorderFactory.createEmptyBorder());
+        styleCardScroll(scrollPane);
+    }
+
+    /** Kart içindeki liste / metin alanının kaydırma çerçevesi: gri, yuvarlak, zemini kart rengi */
+    private static void styleCardScroll(JScrollPane scrollPane) {
         scrollPane.setOpaque(false); // zemini RoundedShadowBorder yuvarlak olarak çizer
         scrollPane.setBackground(SURFACE_BG);
         scrollPane.getViewport().setOpaque(false);
         scrollPane.setBorder(new RoundedBorder(LIST_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
     }
 
+    /**
+     * Başlık şeritli kartın ({@link #styleHeaderCard}) içindeki tablo: sütun başlıkları şeridin içinde soluk ve küçük,
+     * satırlar kart zemininde, aralarında ince çizgi; dikey çizgi, çerçeve ve seçim vurgusu yok.
+     */
+    public static void styleCardTable(JTable table, JScrollPane scrollPane, IntFunction<Icon> headerIcon) {
+        table.setOpaque(false);
+        table.setFont(FONT_TABLE);
+        table.setForeground(TEXT_PRIMARY);
+        table.setRowHeight(TABLE_ROW_HEIGHT);
+        table.setShowVerticalLines(false);
+        table.setShowHorizontalLines(true);
+        table.setGridColor(TABLE_GRID);
+        table.setIntercellSpacing(new Dimension(0, 1));
+        table.setRowSelectionAllowed(false);
+        table.setFocusable(false);
+        ((JComponent) table.getDefaultRenderer(Object.class)).setOpaque(false);
+
+        javax.swing.table.JTableHeader header = table.getTableHeader();
+        header.setReorderingAllowed(false);
+        // Başlığın üstüne gelince / basınca zemin rengi değişmez
+        header.putClientProperty("FlatLaf.style", "hoverBackground: #00000000; pressedBackground: #00000000");
+        header.setResizingAllowed(false);
+        header.setOpaque(false);
+        // Başlık, kartın üst kenar boşluğunun altından şeridin ayırıcı çizgisine kadar uzanır
+        header.setPreferredSize(new Dimension(0, CARD_HEADER_HEIGHT - CARD_ARC / 2));
+        header.setDefaultRenderer((t, value, selected, focus, row, column) -> {
+            JLabel label = new JLabel(String.valueOf(value), headerIcon.apply(column), SwingConstants.LEADING);
+            label.setFont(FONT_TABLE_SMALL);
+            label.setForeground(TEXT_SECONDARY);
+            label.setIconTextGap(INFO_ICON_GAP);
+            return label;
+        });
+
+        scrollPane.setOpaque(false);
+        scrollPane.getViewport().setOpaque(false);
+        scrollPane.setColumnHeader(new JViewport());
+        scrollPane.getColumnHeader().setOpaque(false);
+        scrollPane.setColumnHeaderView(header);
+        // Sağ üst köşe dolu olunca kaydırma çubuğu başlık şeridine taşmaz, tablo satırlarının yanında başlar
+        JPanel corner = new JPanel();
+        corner.setOpaque(false);
+        scrollPane.setCorner(JScrollPane.UPPER_RIGHT_CORNER, corner);
+        // Kaydırma çubuğunun yolu ayrı gri şerit olarak çizilmez; kart zemininde yalnız tutamaç görünür.
+        // FlatLaf tutamaç renklerini yolun renginden türettiği için ayrıca verilir.
+        JScrollBar bar = scrollPane.getVerticalScrollBar();
+        bar.setOpaque(false);
+        bar.putClientProperty("FlatLaf.style", "track: #00000000; hoverTrackColor: #00000000; pressedTrackColor: #00000000"
+                + "; thumb: " + hex(SCROLL_THUMB) + "; hoverThumbColor: " + hex(SCROLL_THUMB_ACTIVE)
+                + "; pressedThumbColor: " + hex(SCROLL_THUMB_ACTIVE));
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+    }
+
+    /**
+     * Sayfa boyutu seçici gibi yan yana seçenek düğmeleri: seçili olan kart zemininde, ince çerçeveli, hafif gölgeli,
+     * yuvarlak köşeli küçük kutu; diğerleri yalnız yazı.
+     */
+    public static void styleSegment(AbstractButton button) {
+        button.setFont(FONT_SMALL);
+        button.setForeground(TEXT_PRIMARY);
+        button.setCursor(HAND_CURSOR);
+        button.setFocusable(false); // gölge payı odak halkası olarak çizilmez
+        button.putClientProperty("FlatLaf.style", "arc: " + SEGMENT_ARC + "; minimumWidth: 0"
+                + "; margin: " + SEGMENT_PADDING.top + "," + SEGMENT_PADDING.left + ","
+                + SEGMENT_PADDING.bottom + "," + SEGMENT_PADDING.right
+                + "; background: " + hex(SURFACE_BG) + "; selectedBackground: " + hex(SURFACE_BG)
+                + "; borderColor: " + hex(SEGMENT_BORDER) + "; borderWidth: 1"
+                + "; focusWidth: 1; innerFocusWidth: 0; shadowWidth: 1; shadowColor: " + hex(SEGMENT_SHADOW));
+        button.addItemListener(e -> segmentType(button));
+        segmentType(button);
+    }
+
+    /** Seçili segment normal (çerçeveli) buton, diğerleri çerçevesiz araç çubuğu butonu */
+    private static void segmentType(AbstractButton button) {
+        button.putClientProperty("JButton.buttonType", button.isSelected() ? null : "toolBarButton");
+    }
+
+    /** Rengin FlatLaf stil yazısındaki biçimi (#RRGGBBAA) */
+    private static String hex(Color color) {
+        return String.format("#%06X%02X", color.getRGB() & 0xFFFFFF, color.getAlpha());
+    }
+
+    /**
+     * Uygulamanın standart butonu (Start, Reload, Logs, Copy, Close): FlatLaf butonu, açık gri zemin.
+     * Tüm butonlar buradan biçimlenir; görünüm tek yerden değişir.
+     */
+    public static void styleButton(AbstractButton button) {
+        button.setBackground(NEUTRAL_BG);
+        button.setCursor(HAND_CURSOR);
+    }
+
+    /**
+     * Dışarı açma simgesi: sağ üst köşesi açık ince kare ve merkezden o köşeye çıkan ok (uçları yuvarlak).
+     */
+    public static Icon linkIcon(Color color, int size) {
+        return new Icon() {
+            @Override
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g2.setColor(color);
+                // 18 birimlik ızgarada çizilir: kare sol altta (0-15), sağ üst köşesi açık; ok merkezden
+                // karenin dışına, simgenin sağ üst köşesine çıkar
+                float unit = size / 18f;
+                g2.setStroke(new BasicStroke(2 * unit, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                java.awt.geom.Path2D.Float box = new java.awt.geom.Path2D.Float();
+                box.moveTo(x + 15 * unit, y + 10 * unit);
+                box.lineTo(x + 15 * unit, y + 16 * unit);
+                box.quadTo(x + 15 * unit, y + 18 * unit, x + 13 * unit, y + 18 * unit);
+                box.lineTo(x + 2 * unit, y + 18 * unit);
+                box.quadTo(x, y + 18 * unit, x, y + 16 * unit);
+                box.lineTo(x, y + 5 * unit);
+                box.quadTo(x, y + 3 * unit, x + 2 * unit, y + 3 * unit);
+                box.lineTo(x + 8 * unit, y + 3 * unit);
+                g2.draw(box);
+                g2.draw(new java.awt.geom.Line2D.Float(x + 7 * unit, y + 11 * unit, x + 18 * unit, y));
+                java.awt.geom.Path2D.Float head = new java.awt.geom.Path2D.Float();
+                head.moveTo(x + 12 * unit, y);
+                head.lineTo(x + 18 * unit, y);
+                head.lineTo(x + 18 * unit, y + 6 * unit);
+                g2.draw(head);
+                g2.dispose();
+            }
+
+            @Override
+            public int getIconWidth() {
+                return size;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return size;
+            }
+        };
+    }
+
     /** Label'ın yazısının soluna renkli, yuvarlak bir durum noktası (●) ekler */
     public static void addStatusDot(JLabel label, Color color) {
         label.setIcon(dotIcon(color, DOT_SIZE));
         label.setIconTextGap(DOT_GAP);
+    }
+
+    /**
+     * Label'ın yazısının sağına bilgi simgesi (ⓘ) ekler; fare üstüne gelince açıklama görünür.
+     *
+     * @param description simgenin açıklaması (tooltip)
+     */
+    public static void addInfoIcon(JLabel label, String description) {
+        label.setIcon(infoIcon(label.getForeground(), INFO_ICON_SIZE));
+        label.setHorizontalTextPosition(SwingConstants.LEADING);
+        label.setIconTextGap(INFO_ICON_GAP);
+        label.setToolTipText(description);
+    }
+
+    /** Verilen renkte, içinde "i" olan çember çizen ikon (ⓘ) */
+    public static Icon infoIcon(Color color, int size) {
+        return new Icon() {
+            @Override
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g2.setColor(color);
+                // İnce çember; içinde küçük yuvarlak nokta ve altında kısa, uçları yuvarlak çizgi (ince "i")
+                float stroke = size / 13f;
+                g2.setStroke(new BasicStroke(stroke, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.draw(new java.awt.geom.Ellipse2D.Float(x + stroke / 2, y + stroke / 2, size - stroke, size - stroke));
+                float center = x + size / 2f;
+                float dot = stroke * 0.75f;
+                g2.fill(new java.awt.geom.Ellipse2D.Float(center - dot, y + size * 0.30f - dot, dot * 2, dot * 2));
+                g2.draw(new java.awt.geom.Line2D.Float(center, y + size * 0.45f, center, y + size * 0.74f));
+                g2.dispose();
+            }
+
+            @Override
+            public int getIconWidth() {
+                return size;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return size;
+            }
+        };
     }
 
     /** Verilen renkte ve çapta dolu daire çizen ikon */

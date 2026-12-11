@@ -6,7 +6,7 @@ public class InventoryObject {
     private STATUS status;
     // Inventory items: kodda kullanılan ad ve ekranda gösterilen isim
     public enum STATUS{
-        BLANK(""),
+        BLANK("SPACE"),
         ITEM(""),
         BUS("BUS"),
         GENIE_HAMMER("GENIE HAMMER"),

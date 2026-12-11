@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Log ayarı (SLF4J + Logback).
-  Loglar hem konsola hem de uygulamanın çalıştığı klasördeki logs/ altına yazılır.
-  Her günün kaydı o günün dosyasına gider: bugün logs/app.YYYY-MM-DD.log, yarın yarının tarihli dosyası
+  Loglar hem konsola hem de dosyaya yazılır. Karakterin nicki okunduktan sonra loglar o karakterin klasörüne gider:
+  data/NICK/logs/nick.YYYY-MM-DD.log (yer config.StorageConfig'te, seçim Infrastructure.AppLogger'da yapılır).
+  Nick okunmadan önceki loglar genel dosyaya gider: logs/app.YYYY-MM-DD.log.
+  Her günün kaydı o günün dosyasına gider: bugün bugünün tarihli dosyası, yarın yarının tarihli dosyası
   (uygulama gece yarısı açık kalsa da yeni güne yeni dosya açılır). Son LOG_DAYS günün dosyaları saklanır.
   Uygulama her açıldığında o günün dosyasının sonuna eklenir, eski kayıtlar silinmez.
 -->
 <configuration>
 
-    <property name="LOG_FOLDER" value="logs"/>
     <property name="LOG_DAYS" value="30"/>
     <property name="LOG_PATTERN" value="%d{yyyy-MM-dd HH:mm:ss} %-5level %logger{0} - %msg%n"/>
 
@@ -18,17 +19,26 @@
         </encoder>
     </appender>
 
-    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
-        <!-- <file> verilmez: yazılan dosya her zaman o günün tarihli dosyasıdır -->
-        <append>true</append>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <fileNamePattern>${LOG_FOLDER}/app.%d{yyyy-MM-dd}.log</fileNamePattern>
-            <maxHistory>${LOG_DAYS}</maxHistory>
-        </rollingPolicy>
-        <encoder>
-            <charset>UTF-8</charset>
-            <pattern>${LOG_PATTERN}</pattern>
-        </encoder>
+    <!-- Her log dosyası için ayrı bir dosya yazıcısı açılır; dosyayı logFile anahtarı seçer (yoksa genel dosya) -->
+    <appender name="FILE" class="ch.qos.logback.classic.sift.SiftingAppender">
+        <discriminator>
+            <key>logFile</key>
+            <defaultValue>logs/app</defaultValue>
+        </discriminator>
+        <sift>
+            <appender name="FILE-${logFile}" class="ch.qos.logback.core.rolling.RollingFileAppender">
+                <!-- <file> verilmez: yazılan dosya her zaman o günün tarihli dosyasıdır -->
+                <append>true</append>
+                <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+                    <fileNamePattern>${logFile}.%d{yyyy-MM-dd}.log</fileNamePattern>
+                    <maxHistory>${LOG_DAYS}</maxHistory>
+                </rollingPolicy>
+                <encoder>
+                    <charset>UTF-8</charset>
+                    <pattern>${LOG_PATTERN}</pattern>
+                </encoder>
+            </appender>
+        </sift>
     </appender>
 
     <root level="INFO">

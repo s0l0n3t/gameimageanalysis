@@ -1,5 +1,6 @@
 package core;
 
+import model.ApiRecord;
 import model.Drop;
 import model.InventoryObject;
 
@@ -20,7 +21,9 @@ import java.util.Set;
  * Azalmalar (eşya kullanmak, coin harcamak) drop ya da kazancı düşürmez, yalnızca yeni karşılaştırma noktası olur.
  * Okunamayan değerler o kontrolde atlanır. Döngünün ilk kontrolü yalnızca başlangıç noktasıdır.
  * <p>
- * Bulunan her artış {@link IEarningsRepository}'ye de yazılır (günlük kazanç). Gün, döngünün başladığı gündür.
+ * Bulunan her artış {@link IEarningsRepository}'ye karakterin kaydına da yazılır (günlük kazanç).
+ * Gün, döngünün başladığı gündür.
+ * Her drop ayrıca {@link IAppLogger} ile log dosyasına yazılır ve {@link ApiPublisher} ile REST API'ye gönderilir.
  * Depoya yazım {@link #update} içinde yapılır; bu yüzden update arka planda çağrılmalıdır.
  */
 public class DropTracker {
@@ -37,6 +40,10 @@ public class DropTracker {
     private long earnedGold;
     /** Günlük kazancın kalıcı olarak yazıldığı yer */
     private final IEarningsRepository repository;
+    /** Dropların yazıldığı log */
+    private final IAppLogger logger;
+    /** Dropların REST API'ye gönderildiği yayıncı */
+    private final ApiPublisher publisher;
     /** Döngünün başladığı an; kazanç bu anın gününe yazılır */
     private LocalDateTime start;
     /** Döngünün günü depoda açıldı mı (ilk kontrolde açılır) */
@@ -45,10 +52,15 @@ public class DropTracker {
     /**
      * @param tracked    drop olarak izlenecek eşyalar
      * @param repository günlük kazancın yazılacağı yer
+     * @param logger     dropların yazılacağı log
+     * @param publisher  dropların REST API'ye gönderileceği yayıncı
      */
-    public DropTracker(Set<InventoryObject.STATUS> tracked, IEarningsRepository repository) {
+    public DropTracker(Set<InventoryObject.STATUS> tracked, IEarningsRepository repository, IAppLogger logger,
+                       ApiPublisher publisher) {
         this.tracked = tracked;
         this.repository = repository;
+        this.logger = logger;
+        this.publisher = publisher;
     }
 
     /**
@@ -69,14 +81,15 @@ public class DropTracker {
     /**
      * Bir kontrolün sonucunu işler.
      *
-     * @param totals eşya türüne göre envanterdeki toplamlar ({@link InventoryAnalyzer#totals})
-     * @param gold   envanterdeki coin; okunamadıysa {@link GoldReader#UNREADABLE}
+     * @param character karakterin nicki; kazanç bu karakterin kaydına yazılır
+     * @param totals    eşya türüne göre envanterdeki toplamlar ({@link InventoryAnalyzer#totals})
+     * @param gold      envanterdeki coin; okunamadıysa {@link GoldReader#UNREADABLE}
      */
-    public void update(Map<InventoryObject.STATUS, Integer> totals, long gold) {
+    public void update(String character, Map<InventoryObject.STATUS, Integer> totals, long gold) {
         LocalDateTime now = LocalDateTime.now();
         LocalDate day = start.toLocalDate();
         if (!dayStarted) {
-            repository.startDay(start);
+            repository.startDay(character, start);
             dayStarted = true;
         }
         for (InventoryObject.STATUS type : tracked) {
@@ -86,13 +99,16 @@ public class DropTracker {
             }
             Integer last = lastTotals.put(type, total);
             if (last != null && total > last) {
-                repository.addDrop(day, type, total - last);
-                drops.add(new Drop(type, total - last, now));
+                Drop drop = new Drop(type, total - last, now);
+                repository.addDrop(character, day, drop);
+                drops.add(drop);
+                publisher.publish(ApiRecord.drop(character, drop));
+                logger.info("Drop: " + type + " +" + (total - last) + " (envanterde " + total + ")");
             }
         }
         if (gold != GoldReader.UNREADABLE) {
             if (lastGold != GoldReader.UNREADABLE && gold > lastGold) {
-                repository.addCoin(day, gold - lastGold);
+                repository.addCoin(character, day, gold - lastGold);
                 earnedGold += gold - lastGold;
             }
             lastGold = gold;

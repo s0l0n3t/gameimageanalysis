@@ -114,6 +114,14 @@ public class NicknameReader implements IPanelNicknameCapture {
     }
 
     /**
+     * Nick tam okundu mu: boş değil ve yalnızca harf ve rakamdan oluşuyor ({@link #UNKNOWN} ya da boşluk yok).
+     * Karakterin kayıt klasörü nickten oluştuğu için yalnızca tam okunan nick kullanılır.
+     */
+    public static boolean isComplete(String nickname) {
+        return !nickname.isEmpty() && nickname.chars().allMatch(Character::isLetterOrDigit);
+    }
+
+    /**
      * Nicki oyundan yakalayıp okur.
      * Bekleme içerdiği için arayüz thread'inde değil, arka planda çağrılmalıdır.
      */

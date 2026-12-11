@@ -6,30 +6,52 @@ package view;
 
 import core.CaptureGameWindow;
 import core.DropTracker;
+import core.GenieDetector;
+import core.GenieGuard;
 import core.GoldReader;
 import core.ItemISlotClassifier;
 import core.NicknameReader;
 import core.PanelGuard;
 import core.PanelStateDetector;
 import core.IPanelWarning;
+import core.IGenieWarning;
 import core.IAppLogger;
+import core.IEarningsRepository;
 import Infrastructure.AppLogger;
+import Infrastructure.HttpApiClient;
 import Infrastructure.SqliteEarningsRepository;
+import core.ApiPublisher;
 import core.SlotCountReader;
 import core.InventoryAnalyzer;
+import config.ApiConfig;
+import config.TroubleConfig;
+import model.ApiCategory;
+import model.ApiRecord;
+import model.DailyEarnings;
+import model.SendStatus;
 import model.Drop;
 import model.ErrorType;
 import model.GamePanel;
+import model.GenieState;
 import model.InventoryObject;
 import model.SlotGrid;
+import view.theme.LineIcon;
 import view.theme.Theme;
 
 import javax.swing.*;
 import java.awt.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.EnumSet;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjuster;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -37,23 +59,40 @@ import java.util.Set;
  *
  * @author Administrator
  */
-public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
+public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, IGenieWarning {
 
     private final CaptureGameWindow capture = new CaptureGameWindow();
     private final PanelStateDetector panelDetector = new PanelStateDetector(capture);
     private final PanelGuard panelGuard = new PanelGuard(panelDetector, this);
+    private final GenieGuard genieGuard = new GenieGuard(new GenieDetector(capture), this);
     private final InventoryAnalyzer analyzer = new InventoryAnalyzer(capture, new ItemISlotClassifier());
     private final GoldReader goldReader = new GoldReader(capture);
     private final NicknameReader nicknameReader = new NicknameReader(capture);
     private final IAppLogger logger = new AppLogger(uidesigntest.class);
-    /** Döngüde düşen eşyaları ve kazanılan coini tutar (her Start'ta sıfırlanır); günlük kazancı veritabanına yazar */
-    private final DropTracker dropTracker = new DropTracker(DROPS, new SqliteEarningsRepository());
-    /** Kartın "Malzeme" satırında bitmeye en yakını gösterilen eşyalar; yeni malzeme buraya eklenir */
-    private static final Set<InventoryObject.STATUS> MATERIALS = EnumSet.of(
-            InventoryObject.STATUS.WOLF, InventoryObject.STATUS.GENIE, InventoryObject.STATUS.GENIE_HAMMER);
-    /** Döngü boyunca drop olarak bellekte kaydedilen eşyalar; yeni eşya buraya eklenir */
-    private static final Set<InventoryObject.STATUS> DROPS = EnumSet.of(
-            InventoryObject.STATUS.MS, InventoryObject.STATUS.BUS);
+    /** Döngüde düşen eşyaları ve kazanılan coini tutar (her Start'ta sıfırlanır); günlük kazancı karakterin veritabanına yazar */
+    private final IEarningsRepository earnings = new SqliteEarningsRepository();
+    /**
+     * Kayıtları REST API'ye gönderir (adres config.ApiConfig'te) ve son gönderilenleri gönderim tablosu için tutar.
+     * Log satırları ve hatalar AppLogger'dan, droplar DropTracker'dan, günlük özet döngü durunca buradan gelir.
+     */
+    private final ApiPublisher apiPublisher = new ApiPublisher(new HttpApiClient(), ApiConfig.HISTORY_LIMIT);
+    private final DropTracker dropTracker = new DropTracker(DROPS, earnings, new AppLogger(DropTracker.class), apiPublisher);
+    /** Gönderim tablosunun içeriği: kayıtların gösterilen sayfası */
+    private final ApiRecordTableModel apiModel = new ApiRecordTableModel();
+    /** Gönderim tablosunda gösterilen sayfa (0 = en yeni kayıtlar) */
+    private int apiPage;
+    /** Gönderim tablosunda bir sayfadaki kayıt sayısı; formda seçili gelen "10 rows" düğmesiyle aynı */
+    private int apiPageSize = 10;
+    /** Gönderim tablosunun kaydırmadan gösterdiği satır sayısı (en küçük sayfa); daha fazlası kaydırılarak görülür */
+    private static final int API_VISIBLE_ROWS = 10;
+    /** Gönderim kartının en kısa boyu: ana kartın kapalı (Details kapalı) boyu; satırlar sığmazsa kart aşağı uzar */
+    private int apiCardMinHeight;
+    /**
+     * Drop olarak izlenen eşyalar; yeni eşya buraya eklenir.
+     * Yazıldığı sıra korunur: günlük kartta bu sırayla yazılır ("1 MS 2 BUS").
+     */
+    private static final Set<InventoryObject.STATUS> DROPS = new LinkedHashSet<>(List.of(
+            InventoryObject.STATUS.MS, InventoryObject.STATUS.BUS));
     /** "Son drop" satırındaki saat biçimi */
     private static final DateTimeFormatter DROP_TIME = DateTimeFormatter.ofPattern("HH:mm");
     /** Sayacın önündeki yazı */
@@ -66,6 +105,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     private static final String NAME_PLACEHOLDER = "Name";
     /** Details açılınca kartın uzadığı yükseklik; envanter listesi bu alanı doldurur */
     private static final int DETAILS_HEIGHT = 150;
+    /** Details açık mı (açılış / kapanış hareketi sürerken de hedef durumu gösterir) */
+    private boolean detailsOpen;
+    /** Süren Details hareketi; yarıda tekrar basılırsa durdurulup bulunduğu yerden geri döner */
+    private Timer detailsAnimation;
     /** Start'tan sonra kontrolün tekrarlanma aralığı (milisaniye); ihtiyaca göre buradan değiştirilir */
     private static final int CHECK_INTERVAL_MS = 30_000;
 
@@ -77,8 +120,87 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     private long recordingStart;
     /** Süren (ya da son) kontrol; bitmeden yenisi başlatılmaz, Stop / Reload sonucunu yok sayar */
     private SwingWorker<List<InventoryObject>, Void> analysis;
-    /** Bu döngüde okunan karakter nicki; okunana kadar her turda denenir, okununca döngü boyunca tekrar okunmaz */
+    /**
+     * Bu döngüde okunan karakter nicki; tam okunana kadar her turda denenir, okununca döngü boyunca tekrar okunmaz.
+     * Kazanç ve loglar bu karakterin klasörüne yazılır; nick tam okunmadıkça kazanç kaydedilmez.
+     */
     private String nickname = "";
+    /** Trouble satırında son gösterilen sorunlar; değişince loglanır (her döngüde bir kez yeniden loglanır) */
+    private String lastTrouble = "";
+    /**
+     * Günlük kartın saatlik drop grafiği. Formda yerini dailyChartPanel tutar; grafik constructor'da içine eklenir
+     * (form düzenleyicisi derlenmemiş özel bileşeni yükleyemeyip formdan sildiği için formda standart panel durur).
+     */
+    private final DailyChart dailyChart = new DailyChart();
+    /** Günlük grafiğin alt eksenindeki saat biçimi */
+    private static final DateTimeFormatter HOUR_LABEL = DateTimeFormatter.ofPattern("HH:00");
+    /** Günlük kartın gösterdiği gün: döngünün başladığı gün (açılışta bugün) */
+    private LocalDate day = LocalDate.now();
+    /** Günlük kartın verisi; her turdan sonra arka planda karakterin veritabanından okunur, nick ya da gün kaydı yoksa null */
+    private volatile DailyEarnings daily;
+    /**
+     * Haftalık / aylık kartın çubuk grafiği. Formda yerini periodChartPanel tutar (dailyChart ile aynı nedenle).
+     */
+    private final DropBarChart periodChart = new DropBarChart();
+    /**
+     * Haftalık / aylık kartın gösterebildiği dönemler; başlığa tıklanınca sıradakine geçilir.
+     * Her çubuk bir birimdir (gün, ay): o birimde düşen dropların toplamı. Son çubuk bugünün birimidir.
+     * Yeni bir dönem için buraya bir satır eklemek yeterlidir.
+     */
+    /** Her dönemin açıklamasının sonuna eklenen ortak kullanım notu */
+    private static final String PERIOD_HINT =
+            " Geçmek için başlığa tıklayın; çubuğun üstüne gelince o gün / ayın sayıları görünür.";
+
+    private enum Period {
+        /** Son 7 gün, her gün bir çubuk */
+        WEEK("Weekly drops", "Son 7 günün her günü için düşen drop adedi (BUS, MS).", 7, ChronoUnit.DAYS, date -> date, "MMM d"),
+        /** Son 6 ay, her ay bir çubuk (ayın toplamı) */
+        MONTH("Monthly drops", "Son 6 ayın her ayı için düşen drop adedi (BUS, MS).", 6, ChronoUnit.MONTHS, TemporalAdjusters.firstDayOfMonth(), "MMM yyyy");
+
+        private final String title;
+        /** Başlıktaki bilgi simgesinin açıklaması (tooltip) */
+        private final String description;
+        /** Çubuk sayısı */
+        private final int bars;
+        /** Bir çubuğun kapsadığı süre */
+        private final ChronoUnit unit;
+        /** Bir günün ait olduğu çubuğun ilk günü (ay için ayın 1'i) */
+        private final TemporalAdjuster barStart;
+        /** Çubuğun alt eksendeki ve ipucundaki adı ("Dec 11", "Dec 2026") */
+        private final DateTimeFormatter label;
+
+        Period(String title, String description, int bars, ChronoUnit unit, TemporalAdjuster barStart, String label) {
+            this.title = title;
+            this.description = description;
+            this.bars = bars;
+            this.unit = unit;
+            this.barStart = barStart;
+            this.label = DateTimeFormatter.ofPattern(label, Locale.ENGLISH);
+        }
+
+        /** Başlığa tıklanınca geçilen dönem (sonuncudan sonra ilkine döner) */
+        private Period next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
+
+        /** Dönemin ilk çubuğunun ilk günü */
+        private LocalDate firstDay(LocalDate today) {
+            return today.with(barStart).minus(bars - 1, unit);
+        }
+
+        /** Tüm dönemlerin en eski günü: veritabanından buradan itibaren okunur, dönem değişince yeniden okunmaz */
+        private static LocalDate earliest(LocalDate today) {
+            return Arrays.stream(values()).map(period -> period.firstDay(today))
+                    .min(LocalDate::compareTo).orElse(today);
+        }
+    }
+    /** Haftalık / aylık kartta gösterilen dönem */
+    private Period period = Period.WEEK;
+    /**
+     * Haftalık / aylık kartın verisi: en uzun dönemin günlük dropları; her turdan sonra arka planda okunur.
+     * Nick okunana kadar null (kart boş).
+     */
+    private volatile Map<LocalDate, Map<InventoryObject.STATUS, Integer>> history;
 
     /** Details altındaki envanter listesinin içeriği (liste formda, inventoryList) */
     private final DefaultListModel<String> inventoryListModel = new DefaultListModel<>();
@@ -91,6 +213,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     public uidesigntest() {
         initComponents();
         cardWidth = imagePanel.getPreferredSize().width;
+        inventoryScroll.setMinimumSize(new Dimension(0, 0)); // Details hareketinde liste 0'dan büyüyebilsin
         // Üst bar pencerenin başlık çubuğu olur; Windows 11 butonları sağ üste,
         // titleButtons panelinin yerine çizilir (sürükleme, Snap ve boyutlandırma çalışır)
         getRootPane().putClientProperty("FlatLaf.fullWindowContent", true);
@@ -100,14 +223,23 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         // Pencere kenarlarından boyutlandırılamaz
         setResizable(false);
 
+        dailyChartPanel.add(dailyChart);
+        AppLogger.publishTo(apiPublisher); // bundan sonraki log satırları ve hatalar REST API'ye de gider
+        apiPublisher.onChange(() -> SwingUtilities.invokeLater(this::showApiRecords));
+        periodChartPanel.add(periodChart);
         applyTheme();
         resetCard();
+        showDaily(); // karakter ilk turda okunur; o zamana kadar günlük ve haftalık / aylık kart boştur
+        showPeriod();
     }
 
     /** Kontrolü hemen bir kez yapar, sonra her {@link #CHECK_INTERVAL_MS} aralığında tekrarlar; buton Stop olur */
     private void startChecking() {
         nickname = ""; // her yeni döngüde nick bir kez yeniden okunur (karakter değişmiş olabilir)
-        dropTracker.reset(LocalDateTime.now()); // droplar ve kazanılan coin yeni döngüyle sıfırdan sayılır
+        lastTrouble = ""; // süren sorunlar yeni döngünün logunda da görünsün
+        LocalDateTime start = LocalDateTime.now();
+        dropTracker.reset(start); // droplar ve kazanılan coin yeni döngüyle sıfırdan sayılır
+        day = start.toLocalDate();
         recordingStart = System.currentTimeMillis();
         showRecordingTime();
         recordingTimer.start();
@@ -126,6 +258,11 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     private void stopChecking(String reason) {
         if (checkTimer.isRunning()) {
             logger.info("Kontrol durdu: " + reason);
+            DailyEarnings today = daily;
+            if (today != null && NicknameReader.isComplete(nickname)) { // günün toplamı REST API'ye gider
+                apiPublisher.publish(ApiRecord.daily(nickname, day, today.getCoin(), today.getDrops(),
+                        dropsText(today.getDrops())));
+            }
         }
         checkTimer.stop();
         recordingTimer.stop(); // sayaç son değerde kalır
@@ -153,21 +290,35 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         analysis = new SwingWorker<List<InventoryObject>, Void>() {
             /** Envanterdeki para; yalnızca envanter açıkken okunur */
             private long gold;
+            /** Tur bir uyarıyla durduysa (null döndüyse) durma nedeni; log satırına yazılır */
+            private String stopReason;
             /** Karakter nicki; döngüde henüz okunmadıysa bu turda sol üstteki panelden okunur */
             private String name = nickname;
 
             @Override
             protected List<InventoryObject> doInBackground() throws Exception {
-                if (name.isEmpty()) {
+                if (!NicknameReader.isComplete(name)) {
                     name = nicknameReader.read();
+                    if (NicknameReader.isComplete(name)) {
+                        AppLogger.useCharacter(name); // bundan sonraki loglar karakterin klasörüne
+                    }
                 }
                 if (!panelGuard.requireOpen(GamePanel.INVENTORY)) {
+                    stopReason = "envanter kapalı";
                     return null; // uyarı panelGuard tarafından verildi
+                }
+                if (!genieGuard.requireActive()) {
+                    stopReason = "Genie çalışmıyor";
+                    return null; // uyarı genieGuard tarafından verildi
                 }
                 gold = goldReader.read();
                 List<InventoryObject> slots = analyzer.analyze(SlotGrid.INVENTORY_BAG);
-                // Droplar ve kazanç burada işlenir: günlük kazanç veritabanına yazılır, arayüz beklemez
-                dropTracker.update(InventoryAnalyzer.totals(slots), gold);
+                // Droplar ve kazanç burada işlenir: günlük kazanç karakterin veritabanına yazılır, arayüz beklemez
+                if (NicknameReader.isComplete(name)) {
+                    dropTracker.update(name, InventoryAnalyzer.totals(slots), gold);
+                    daily = earnings.findDay(name, day);
+                    history = earnings.findDrops(name, Period.earliest(day), day);
+                }
                 return slots;
             }
 
@@ -183,8 +334,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
                     showNickname();
                     if (slots != null) {
                         showInventory(SlotGrid.INVENTORY_BAG, slots, gold);
+                        showDaily();
+                        showPeriod();
                     } else {
-                        stopChecking("envanter kapalı"); // Stopped ve uyarı kalır, döngü durur
+                        stopChecking(stopReason); // Stopped ve uyarı kalır, döngü durur
                     }
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
@@ -214,7 +367,24 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     }
 
     /**
-     * Analiz sonucunu karta yazar: döngüde kazanılan coin, malzeme, Bus, MS, son drop;
+     * Genie çalışmıyor uyarısı: envanter kapalı uyarısı gibi kart Stopped olur, neden Details'e yazılır.
+     * Arka plandan çağrıldığı için gösterim arayüz thread'ine aktarılır.
+     */
+    @Override
+    public void genieNotActive(GenieState state) {
+        boolean stopped = state == GenieState.INACTIVE;
+        logger.error(ErrorType.GENIE_NOT_ACTIVE, stopped
+                ? "Genie durmuş; oyunda Knight Genie panelinden başlatılmalı"
+                : "Genie düğmesi ekranda bulunamadı; Knight Genie paneli açık ve görünür olmalı");
+        SwingUtilities.invokeLater(() -> {
+            showStopped(stopped ? "Genie: durmuş" : "Genie: bulunamadı",
+                    stopped ? "Oyunda Genie'yi başlatıp tekrar deneyin."
+                            : "Genie panelini görünür bırakıp tekrar deneyin.");
+        });
+    }
+
+    /**
+     * Analiz sonucunu karta yazar: döngüde kazanılan coin, sorunlar (Trouble; değişince loglanır), Bus, MS, son drop;
      * Details altında en üstte envanterdeki tüm coin, ardından her slot.
      */
     private void showInventory(SlotGrid grid, List<InventoryObject> slots, long gold) {
@@ -225,9 +395,18 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         if (lastDrop != null) {
             lastDropLbl.setText(lastDrop.getType().getDisplayName() + " " + lastDrop.getTime().format(DROP_TIME));
         }
-        Map.Entry<InventoryObject.STATUS, Integer> material = InventoryAnalyzer.lowest(totals, MATERIALS);
-        materialLbl.setText(material == null ? EMPTY_VALUE
-                : material.getKey().getDisplayName() + " " + material.getValue());
+        // Sorunlar ("WOLF 30" gibi): tamamı loga ve ipucuna yazılır; kartta yer dar olduğu için ilki ve kalan sayısı
+        List<String> troubles = InventoryAnalyzer.troubles(slots, TroubleConfig.LIMITS).entrySet().stream()
+                .map(entry -> entry.getKey().getDisplayName() + " " + entry.getValue())
+                .toList();
+        String trouble = String.join(", ", troubles);
+        if (!trouble.isEmpty() && !trouble.equals(lastTrouble)) {
+            logger.error(ErrorType.INVENTORY_TROUBLE, trouble);
+        }
+        lastTrouble = trouble;
+        materialLbl.setText(troubles.isEmpty() ? EMPTY_VALUE
+                : troubles.get(0) + (troubles.size() > 1 ? " +" + (troubles.size() - 1) : ""));
+        materialLbl.setToolTipText(troubles.isEmpty() ? null : trouble);
         busLbl.setText(countText(totals.getOrDefault(InventoryObject.STATUS.BUS, 0)));
         msLbl.setText(countText(totals.getOrDefault(InventoryObject.STATUS.MS, 0)));
 
@@ -310,15 +489,186 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
      * Details altındaki envanter listesini açar / kapatır.
      * Kartın genişliği formdaki değerde kalır. Yüksekliği, liste kapalıyken içeriğin yüksekliğidir;
      * liste açılınca kart {@link #DETAILS_HEIGHT} kadar uzar ve liste bu alanı doldurur.
+     * Pencere ekrandayken kart yeni yüksekliğine yumuşakça kayar ({@link Theme#animate}); liste hareket boyunca
+     * görünür kalır, kapanınca sonunda gizlenir.
      */
     private void showDetails(boolean visible) {
+        detailsOpen = visible;
         inventoryScroll.setVisible(false);
         int closedHeight = imagePanel.getLayout().preferredLayoutSize(imagePanel).height;
-        inventoryScroll.setVisible(visible);
+        int targetHeight = closedHeight + (visible ? DETAILS_HEIGHT : 0);
+        // Gönderim kartı en az kapalı kartın boyundadır; altındaki haftalık / aylık kart bu yüzden kart uzayınca kaymaz
+        apiCardMinHeight = closedHeight;
+        fitApiCard();
+        inventoryScroll.setVisible(true);
         detailsLbl.setText((visible ? "▼" : "►") + " Details");
-        imagePanel.setPreferredSize(new Dimension(cardWidth, closedHeight + (visible ? DETAILS_HEIGHT : 0)));
+        if (detailsAnimation != null) {
+            detailsAnimation.stop();
+        }
+        Runnable done = () -> inventoryScroll.setVisible(visible);
+        if (isShowing()) {
+            detailsAnimation = Theme.animate(imagePanel.getHeight(), targetHeight, this::setCardHeight, done);
+        } else {
+            setCardHeight(targetHeight);
+            done.run();
+        }
+    }
+
+    /** Kartın yüksekliğini değiştirir; altındaki günlük kart da birlikte kayar */
+    private void setCardHeight(int height) {
+        imagePanel.setPreferredSize(new Dimension(cardWidth, height));
         getContentPane().revalidate();
         getContentPane().repaint();
+    }
+
+    /**
+     * Günlük kart: üstte gün içinde düşen droplar ("1 MS 2 BUS"), altında günün ilk Start saatinden
+     * şu ana kadar saat başına düşen drop adedinin grafiği. Gün kaydı yoksa grafik boş kalır.
+     */
+    private void showDaily() {
+        DailyEarnings today = daily;
+        if (today == null) {
+            dailyDropsLbl.setText(EMPTY_VALUE);
+            dailyChart.update(List.of(), List.of());
+            return;
+        }
+        dailyDropsLbl.setText(dropsText(today.getDrops()));
+
+        List<Integer> counts = today.hourlyDropCounts(LocalDateTime.now());
+        List<String> hours = new ArrayList<>();
+        for (int i = 0; i < counts.size(); i++) {
+            hours.add(today.firstHour().plusHours(i).format(HOUR_LABEL));
+        }
+        dailyChart.update(counts, hours);
+    }
+
+    /**
+     * Haftalık / aylık kart: üstte dönemde düşen droplar ("3 MS 10 BUS"), altında dönemin her birimi (gün, ay)
+     * için bir çubuk (o birimdeki toplam drop adedi). Çubuğun üstüne gelince o birimin MS ve BUS sayısı görünür.
+     */
+    /**
+     * Gönderim tablosu: REST API'ye gönderilen kayıtların seçili sayfası (en yenisi üstte).
+     * Prev daha yeni, Next daha eski kayıtlara geçer; sayfa sayısı değişince sayfa sınırda tutulur.
+     */
+    private void showApiRecords() {
+        List<ApiRecord> records = apiPublisher.records();
+        int pages = Math.max(1, (records.size() + apiPageSize - 1) / apiPageSize);
+        apiPage = Math.max(0, Math.min(apiPage, pages - 1));
+        int from = apiPage * apiPageSize;
+        apiModel.setRows(records.subList(from, Math.min(from + apiPageSize, records.size())));
+        prevBtn.setEnabled(apiPage > 0);
+        nextBtn.setEnabled(apiPage < pages - 1);
+    }
+
+    /**
+     * Gönderim kartının boyu: tablo {@link #API_VISIBLE_ROWS} satırı kaydırmadan gösterir, sayfadaki fazlası tablonun
+     * kaydırma çubuğuyla görülür. Kart en az ana kartın kapalı boyundadır.
+     */
+    private void fitApiCard() {
+        int tableHeight = apiTable.getTableHeader().getPreferredSize().height + API_VISIBLE_ROWS * apiTable.getRowHeight();
+        // En küçük boy olarak verilir: formdaki tasarım boyu (NetBeans'in yazdığı sabit) bundan küçükse geçersiz kalır
+        apiScroll.setMinimumSize(new Dimension(0, tableHeight));
+        apiPanel.setPreferredSize(null); // boy, formdaki düzenden (tablo + sayfa butonları) yeniden hesaplanır
+        int height = Math.max(apiCardMinHeight, apiPanel.getPreferredSize().height);
+        apiPanel.setPreferredSize(new Dimension(apiPanel.getPreferredSize().width, height));
+        contentPanel.revalidate();
+        contentPanel.repaint();
+    }
+
+    /** "rows" yazısı yalnız seçili sayfa boyutunun yanında durur: "10 rows  15" → "10  15 rows" */
+    private void showRowsLabels() {
+        for (AbstractButton button : new AbstractButton[]{rows10Btn, rows15Btn}) {
+            String size = button.getText().replaceAll("\\D", "");
+            button.setText(button.isSelected() ? size + " rows" : size);
+        }
+    }
+
+    private Component categoryCell(JTable table, Object value, boolean selected, boolean focus, int row, int column) {
+        ApiCategory category = apiModel.recordAt(row).getCategory();
+        Color color = ApiRecordTableModel.categoryColor(category);
+        JLabel label = new JLabel(String.valueOf(value), new LineIcon(ApiRecordTableModel.categoryIcon(category),
+                color, Theme.TABLE_ICON_SIZE), SwingConstants.LEADING);
+        label.setFont(Theme.FONT_TABLE);
+        label.setForeground(color);
+        label.setIconTextGap(Theme.INFO_ICON_GAP);
+        return label;
+    }
+
+    /** Status sütunu: gönderim durumunun rozeti; üstüne gelince sunucunun yanıtı (ör. "HTTP 200") görünür */
+    private Component statusCell(JTable table, Object value, boolean selected, boolean focus, int row, int column) {
+        JLabel badge = new JLabel();
+        SendStatusBadge.style(badge, (SendStatus) value);
+        badge.setFont(Theme.FONT_TABLE_BADGE);
+        badge.setToolTipText(apiModel.recordAt(row).getResponse());
+        return tableCell(badge);
+    }
+
+    /** Logs sütunu: tıklanınca satırın gönderilen verisini açan buton (tıklama apiTableMouseClicked'te) */
+    private Component logsCell(JTable table, Object value, boolean selected, boolean focus, int row, int column) {
+        JButton button = new JButton(String.valueOf(value));
+        Theme.styleButton(button);
+        button.setIcon(Theme.linkIcon(Theme.TEXT_PRIMARY, Theme.LINK_ICON_SIZE));
+        button.setIconTextGap(Theme.INFO_ICON_GAP);
+        return tableCell(button);
+    }
+
+    /** Tablo hücresine konan bileşeni dikeyde ortalar, solda tutar */
+    private static JPanel tableCell(JComponent content) {
+        JPanel cell = new JPanel(new GridBagLayout());
+        cell.setOpaque(false);
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.weightx = 1;
+        constraints.anchor = GridBagConstraints.WEST;
+        cell.add(content, constraints);
+        return cell;
+    }
+
+    /** Kaydın REST API'ye gönderilen verisini ve gönderim sonucunu kart görünümlü pencerede gösterir */
+    private void showPayload(ApiRecord record) {
+        new PayloadDialog(this, record).setVisible(true);
+    }
+
+    private void showPeriod() {
+        periodTitleLbl.setText(period.title);
+        Theme.addInfoIcon(periodTitleLbl, period.description + PERIOD_HINT);
+        Map<LocalDate, Map<InventoryObject.STATUS, Integer>> days = history;
+        if (days == null) {
+            periodDropsLbl.setText(EMPTY_VALUE);
+            periodChart.update(List.of(), List.of(), List.of());
+            return;
+        }
+        Map<InventoryObject.STATUS, Integer> total = new EnumMap<>(InventoryObject.STATUS.class);
+        List<Integer> counts = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        List<String> tips = new ArrayList<>();
+        for (LocalDate start = period.firstDay(day); !start.isAfter(day); start = start.plus(1, period.unit)) {
+            LocalDate end = start.plus(1, period.unit); // çubuğun bittiği gün (hariç)
+            Map<InventoryObject.STATUS, Integer> drops = new EnumMap<>(InventoryObject.STATUS.class);
+            for (Map.Entry<LocalDate, Map<InventoryObject.STATUS, Integer>> date : days.entrySet()) {
+                if (!date.getKey().isBefore(start) && date.getKey().isBefore(end)) {
+                    date.getValue().forEach((item, count) -> drops.merge(item, count, Integer::sum));
+                }
+            }
+            int count = 0;
+            for (InventoryObject.STATUS item : DROPS) {
+                count += drops.getOrDefault(item, 0);
+                total.merge(item, drops.getOrDefault(item, 0), Integer::sum);
+            }
+            counts.add(count);
+            labels.add(start.format(period.label));
+            tips.add(start.format(period.label) + ": " + dropsText(drops));
+        }
+        periodDropsLbl.setText(dropsText(total));
+        periodChart.update(counts, labels, tips);
+    }
+
+    /** İzlenen dropların adetleri, {@link #DROPS} sırasıyla: "1 MS 2 BUS" (düşmeyen eşya 0) */
+    private static String dropsText(Map<InventoryObject.STATUS, Integer> drops) {
+        StringBuilder text = new StringBuilder();
+        for (InventoryObject.STATUS item : DROPS) {
+            text.append(drops.getOrDefault(item, 0)).append(' ').append(item).append(' ');
+        }
+        return text.toString().trim();
     }
 
     /** "recording for" satırına döngünün başından beri geçen süreyi yazar */
@@ -372,7 +722,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
 
         // imagePanel kartı
         Theme.styleCard(imagePanel);
-        nameLbl.setFont(Theme.FONT_SECTION_TITLE);
+        nameLbl.setFont(Theme.FONT_METRIC);
         Theme.styleSecondary(recordingLbl);
         for (JLabel key : new JLabel[]{coinKeyLbl, materialKeyLbl, busKeyLbl, msKeyLbl, lastDropKeyLbl}) {
             Theme.styleSecondary(key);
@@ -381,10 +731,40 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         detailsLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         Theme.styleCardList(inventoryList, inventoryScroll);
         reloadBtn.setForeground(Theme.FAILED_FG);
-        startBtn.setBackground(Theme.NEUTRAL_BG);
-        reloadBtn.setBackground(Theme.NEUTRAL_BG);
+        Theme.styleButton(startBtn);
+        Theme.styleButton(reloadBtn);
         materialLbl.setForeground(Theme.WARNING_FG);
         materialLbl.setFont(Theme.FONT_FACE_BOLD.deriveFont(Theme.FONT_BODY.getSize2D()));
+
+        // Günlük kart
+        Theme.styleHeaderCard(dailyPanel);
+        Theme.styleSecondary(dailyTitleLbl);
+        Theme.addInfoIcon(dailyTitleLbl, "Günün ilk başlangıç saatinden itibaren şu ana kadar saat başına düşen drop adedi (BUS, MS)");
+        dailyDropsLbl.setFont(Theme.FONT_METRIC);
+        Theme.styleWindowScroll(contentScroll);
+        Theme.styleTableCard(apiPanel);
+        Theme.styleCardTable(apiTable, apiScroll, index -> {
+            LineIcon.Shape icon = ApiRecordTableModel.Column.values()[index].getIcon();
+            return icon == null ? null : new LineIcon(icon, Theme.TEXT_SECONDARY, Theme.TABLE_ICON_SIZE);
+        });
+        for (ApiRecordTableModel.Column column : ApiRecordTableModel.Column.values()) {
+            apiTable.getColumnModel().getColumn(column.ordinal()).setPreferredWidth(column.getWidth());
+        }
+        apiTable.getColumnModel().getColumn(ApiRecordTableModel.Column.CATEGORY.ordinal()).setCellRenderer(this::categoryCell);
+        apiTable.getColumnModel().getColumn(ApiRecordTableModel.Column.STATUS.ordinal()).setCellRenderer(this::statusCell);
+        apiTable.getColumnModel().getColumn(ApiRecordTableModel.Column.LOGS.ordinal()).setCellRenderer(this::logsCell);
+        for (AbstractButton button : new AbstractButton[]{prevBtn, nextBtn}) {
+            Theme.styleButton(button);
+            button.setFont(Theme.FONT_SMALL);
+        }
+        for (AbstractButton button : new AbstractButton[]{rows10Btn, rows15Btn}) {
+            Theme.styleSegment(button);
+        }
+        showApiRecords();
+        Theme.styleHeaderCard(periodPanel);
+        Theme.styleSecondary(periodTitleLbl);
+        periodTitleLbl.setCursor(Theme.HAND_CURSOR);
+        periodDropsLbl.setFont(Theme.FONT_METRIC);
     }
 
     /**
@@ -396,11 +776,14 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
     private void initComponents() {
 
+        rowsGroup = new javax.swing.ButtonGroup();
         jPanel1 = new javax.swing.JPanel();
         upperlblfirst = new javax.swing.JLabel();
         upperlblsecond = new javax.swing.JLabel();
         upperlblstatus = new javax.swing.JLabel();
         titleButtons = new javax.swing.JPanel();
+        contentScroll = new javax.swing.JScrollPane();
+        contentPanel = new javax.swing.JPanel();
         imagePanel = new javax.swing.JPanel();
         nameLbl = new javax.swing.JLabel();
         statusLbl = new javax.swing.JLabel();
@@ -420,9 +803,24 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
         inventoryList = new javax.swing.JList<>();
         startBtn = new javax.swing.JButton();
         reloadBtn = new javax.swing.JButton();
+        dailyPanel = new javax.swing.JPanel();
+        dailyTitleLbl = new javax.swing.JLabel();
+        dailyDropsLbl = new javax.swing.JLabel();
+        dailyChartPanel = new javax.swing.JPanel();
+        apiPanel = new javax.swing.JPanel();
+        apiScroll = new javax.swing.JScrollPane();
+        apiTable = new javax.swing.JTable();
+        prevBtn = new javax.swing.JButton();
+        nextBtn = new javax.swing.JButton();
+        rows10Btn = new javax.swing.JToggleButton();
+        rows15Btn = new javax.swing.JToggleButton();
+        periodPanel = new javax.swing.JPanel();
+        periodTitleLbl = new javax.swing.JLabel();
+        periodDropsLbl = new javax.swing.JLabel();
+        periodChartPanel = new javax.swing.JPanel();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
-        setPreferredSize(new java.awt.Dimension(1000, 700));
+        setPreferredSize(new java.awt.Dimension(1010, 700));
 
         jPanel1.setPreferredSize(new java.awt.Dimension(1000, 50));
 
@@ -473,6 +871,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
 
+        contentScroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+
         imagePanel.setBorder(new javax.swing.border.SoftBevelBorder(javax.swing.border.BevelBorder.RAISED));
         imagePanel.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
         imagePanel.setPreferredSize(new java.awt.Dimension(350, 299));
@@ -487,7 +887,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
 
         coinLbl.setText("-");
 
-        materialKeyLbl.setText("Malzeme");
+        materialKeyLbl.setText("Trouble");
 
         materialLbl.setText("-");
 
@@ -593,23 +993,180 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
                 .addGap(12, 12, 12))
         );
 
+        dailyPanel.setPreferredSize(new java.awt.Dimension(350, 185));
+
+        dailyTitleLbl.setText("Daily drops");
+
+        dailyDropsLbl.setText("-");
+
+        dailyChartPanel.setOpaque(false);
+        dailyChartPanel.setLayout(new java.awt.BorderLayout());
+
+        javax.swing.GroupLayout dailyPanelLayout = new javax.swing.GroupLayout(dailyPanel);
+        dailyPanel.setLayout(dailyPanelLayout);
+        dailyPanelLayout.setHorizontalGroup(
+            dailyPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(dailyPanelLayout.createSequentialGroup()
+                .addGap(8, 8, 8)
+                .addGroup(dailyPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(dailyTitleLbl)
+                    .addComponent(dailyDropsLbl)
+                    .addComponent(dailyChartPanel, javax.swing.GroupLayout.DEFAULT_SIZE, 334, Short.MAX_VALUE))
+                .addGap(8, 8, 8))
+        );
+        dailyPanelLayout.setVerticalGroup(
+            dailyPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(dailyPanelLayout.createSequentialGroup()
+                .addGap(2, 2, 2)
+                .addComponent(dailyTitleLbl)
+                .addGap(19, 19, 19)
+                .addComponent(dailyDropsLbl)
+                .addGap(6, 6, 6)
+                .addComponent(dailyChartPanel, javax.swing.GroupLayout.DEFAULT_SIZE, 126, Short.MAX_VALUE))
+        );
+
+        apiPanel.setPreferredSize(new java.awt.Dimension(560, 299));
+
+        apiScroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+
+        apiTable.setModel(apiModel);
+        apiTable.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+            public void mouseMoved(java.awt.event.MouseEvent evt) {
+                apiTableMouseMoved(evt);
+            }
+        });
+        apiTable.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseClicked(java.awt.event.MouseEvent evt) {
+                apiTableMouseClicked(evt);
+            }
+        });
+        apiScroll.setViewportView(apiTable);
+
+        prevBtn.setText("‹ Prev");
+        prevBtn.addActionListener(this::prevBtnActionPerformed);
+
+        nextBtn.setText("Next ›");
+        nextBtn.addActionListener(this::nextBtnActionPerformed);
+
+        rowsGroup.add(rows10Btn);
+        rows10Btn.setSelected(true);
+        rows10Btn.setText("10 rows");
+        rows10Btn.addActionListener(this::rowsBtnActionPerformed);
+
+        rowsGroup.add(rows15Btn);
+        rows15Btn.setText("15");
+        rows15Btn.addActionListener(this::rowsBtnActionPerformed);
+
+        javax.swing.GroupLayout apiPanelLayout = new javax.swing.GroupLayout(apiPanel);
+        apiPanel.setLayout(apiPanelLayout);
+        apiPanelLayout.setHorizontalGroup(
+            apiPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addComponent(apiScroll, javax.swing.GroupLayout.DEFAULT_SIZE, 560, Short.MAX_VALUE)
+            .addGroup(apiPanelLayout.createSequentialGroup()
+                .addComponent(prevBtn)
+                .addGap(4, 4, 4)
+                .addComponent(nextBtn)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                .addComponent(rows10Btn)
+                .addGap(2, 2, 2)
+                .addComponent(rows15Btn))
+        );
+        apiPanelLayout.setVerticalGroup(
+            apiPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(apiPanelLayout.createSequentialGroup()
+                .addComponent(apiScroll, javax.swing.GroupLayout.DEFAULT_SIZE, 269, Short.MAX_VALUE)
+                .addGap(7, 7, 7)
+                .addGroup(apiPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(prevBtn)
+                    .addComponent(nextBtn)
+                    .addComponent(rows10Btn)
+                    .addComponent(rows15Btn)))
+        );
+
+        periodPanel.setPreferredSize(new java.awt.Dimension(560, 185));
+
+        periodTitleLbl.setText("Weekly drops");
+        periodTitleLbl.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseClicked(java.awt.event.MouseEvent evt) {
+                periodTitleLblMouseClicked(evt);
+            }
+        });
+
+        periodDropsLbl.setText("-");
+
+        periodChartPanel.setOpaque(false);
+        periodChartPanel.setLayout(new java.awt.BorderLayout());
+
+        javax.swing.GroupLayout periodPanelLayout = new javax.swing.GroupLayout(periodPanel);
+        periodPanel.setLayout(periodPanelLayout);
+        periodPanelLayout.setHorizontalGroup(
+            periodPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(periodPanelLayout.createSequentialGroup()
+                .addGap(8, 8, 8)
+                .addGroup(periodPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(periodTitleLbl)
+                    .addComponent(periodDropsLbl)
+                    .addComponent(periodChartPanel, javax.swing.GroupLayout.DEFAULT_SIZE, 544, Short.MAX_VALUE))
+                .addGap(8, 8, 8))
+        );
+        periodPanelLayout.setVerticalGroup(
+            periodPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(periodPanelLayout.createSequentialGroup()
+                .addGap(2, 2, 2)
+                .addComponent(periodTitleLbl)
+                .addGap(19, 19, 19)
+                .addComponent(periodDropsLbl)
+                .addGap(6, 6, 6)
+                .addComponent(periodChartPanel, javax.swing.GroupLayout.DEFAULT_SIZE, 126, Short.MAX_VALUE))
+        );
+
+        javax.swing.GroupLayout contentPanelLayout = new javax.swing.GroupLayout(contentPanel);
+        contentPanel.setLayout(contentPanelLayout);
+        contentPanelLayout.setHorizontalGroup(
+            contentPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(contentPanelLayout.createSequentialGroup()
+                .addGap(39, 39, 39)
+                .addGroup(contentPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addGroup(contentPanelLayout.createSequentialGroup()
+                        .addComponent(dailyPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addGroup(contentPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(apiPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(periodPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))))
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+        );
+        contentPanelLayout.setVerticalGroup(
+            contentPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(contentPanelLayout.createSequentialGroup()
+                .addGap(12, 12, 12)
+                .addGroup(contentPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(contentPanelLayout.createSequentialGroup()
+                        .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addComponent(dailyPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addGroup(contentPanelLayout.createSequentialGroup()
+                        .addComponent(apiPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addComponent(periodPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+        );
+
+        contentScroll.setViewportView(contentPanel);
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-            .addGroup(layout.createSequentialGroup()
-                .addGap(39, 39, 39)
-                .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+            .addComponent(contentScroll)
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
                 .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(imagePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(0, 0, Short.MAX_VALUE))
+                .addGap(0, 0, 0)
+                .addComponent(contentScroll))
         );
 
         pack();
@@ -630,14 +1187,60 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     }//GEN-LAST:event_reloadBtnActionPerformed
 
     private void detailsLblMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_detailsLblMouseClicked
-        showDetails(!inventoryScroll.isVisible());
+        showDetails(!detailsOpen);
     }//GEN-LAST:event_detailsLblMouseClicked
 
+    private void periodTitleLblMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_periodTitleLblMouseClicked
+        period = period.next(); // Weekly ↔ Monthly
+        showPeriod();
+    }//GEN-LAST:event_periodTitleLblMouseClicked
+
+    private void apiTableMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_apiTableMouseClicked
+        int row = apiTable.rowAtPoint(evt.getPoint());
+        if (row >= 0 && apiTable.columnAtPoint(evt.getPoint()) == ApiRecordTableModel.Column.LOGS.ordinal()) {
+            showPayload(apiModel.recordAt(row));
+        }
+    }//GEN-LAST:event_apiTableMouseClicked
+
+    private void apiTableMouseMoved(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_apiTableMouseMoved
+        // Logs butonları tablonun çizimi olduğundan el imleci, imleç o sütundaki bir satırdayken tabloya verilir
+        boolean onLogs = apiTable.rowAtPoint(evt.getPoint()) >= 0
+                && apiTable.columnAtPoint(evt.getPoint()) == ApiRecordTableModel.Column.LOGS.ordinal();
+        apiTable.setCursor(onLogs ? Theme.HAND_CURSOR : Cursor.getDefaultCursor());
+    }//GEN-LAST:event_apiTableMouseMoved
+
+    private void prevBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_prevBtnActionPerformed
+        apiPage--; // daha yeni kayıtlar
+        showApiRecords();
+    }//GEN-LAST:event_prevBtnActionPerformed
+
+    private void nextBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_nextBtnActionPerformed
+        apiPage++; // daha eski kayıtlar
+        showApiRecords();
+    }//GEN-LAST:event_nextBtnActionPerformed
+
+    private void rowsBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_rowsBtnActionPerformed
+        // Sayfa boyutu düğmenin yazısındaki sayıdır ("10 rows" → 10)
+        apiPageSize = Integer.parseInt(((AbstractButton) evt.getSource()).getText().replaceAll("\\D", ""));
+        apiPage = 0;
+        showRowsLabels();
+        showApiRecords();
+    }//GEN-LAST:event_rowsBtnActionPerformed
+
     // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JPanel apiPanel;
+    private javax.swing.JScrollPane apiScroll;
+    private javax.swing.JTable apiTable;
     private javax.swing.JLabel busKeyLbl;
     private javax.swing.JLabel busLbl;
     private javax.swing.JLabel coinKeyLbl;
     private javax.swing.JLabel coinLbl;
+    private javax.swing.JPanel contentPanel;
+    private javax.swing.JScrollPane contentScroll;
+    private javax.swing.JPanel dailyChartPanel;
+    private javax.swing.JLabel dailyDropsLbl;
+    private javax.swing.JPanel dailyPanel;
+    private javax.swing.JLabel dailyTitleLbl;
     private javax.swing.JLabel detailsLbl;
     private javax.swing.JPanel imagePanel;
     private javax.swing.JList<String> inventoryList;
@@ -650,8 +1253,17 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     private javax.swing.JLabel msKeyLbl;
     private javax.swing.JLabel msLbl;
     private javax.swing.JLabel nameLbl;
+    private javax.swing.JButton nextBtn;
+    private javax.swing.JPanel periodChartPanel;
+    private javax.swing.JLabel periodDropsLbl;
+    private javax.swing.JPanel periodPanel;
+    private javax.swing.JLabel periodTitleLbl;
+    private javax.swing.JButton prevBtn;
     private javax.swing.JLabel recordingLbl;
     private javax.swing.JButton reloadBtn;
+    private javax.swing.JToggleButton rows10Btn;
+    private javax.swing.JToggleButton rows15Btn;
+    private javax.swing.ButtonGroup rowsGroup;
     private javax.swing.JButton startBtn;
     private javax.swing.JLabel statusLbl;
     private javax.swing.JPanel titleButtons;

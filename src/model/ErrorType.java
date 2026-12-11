@@ -27,12 +27,18 @@ public enum ErrorType {
     RESOURCE_UNREADABLE(202, "Kaynak dosyası okunamadı", ErrorSeverity.ERROR),
 
     //Game State Errors
-    /** Okunması gereken oyun paneli (ör. envanter) kapalı */
-    PANEL_CLOSED(301, "Oyun paneli kapalı", ErrorSeverity.WARNING),
+    /** Okunması gereken oyun paneli (ör. envanter) kapalı; okuma yapılamadığı için kritik hatadır */
+    PANEL_CLOSED(301, "Oyun paneli kapalı", ErrorSeverity.ERROR),
+    /** Genie çalışmıyor: durmuş ya da düğmesi ekranda bulunamadı (Knight Genie paneli kapalı / kapanmış); kritik hatadır */
+    GENIE_NOT_ACTIVE(302, "Genie çalışmıyor", ErrorSeverity.ERROR),
+    /** Envanterde sınırına inmiş eşya ya da boş slot var (sınırlar config.TroubleConfig'te) */
+    INVENTORY_TROUBLE(303, "Envanterde sorun var", ErrorSeverity.WARNING),
 
     //Database Errors
     /** Veritabanı dosyasına yazılamadı (dosya kilitli, klasör oluşturulamadı vb.) */
     DATABASE_ERROR(401, "Veritabanına yazılamadı", ErrorSeverity.ERROR),
+    /** Veritabanı dosyası okunamadı */
+    DATABASE_READ_ERROR(402, "Veritabanı okunamadı", ErrorSeverity.ERROR),
 
     //Unexpected Errors
     /** Türü tanımlanmamış hata */

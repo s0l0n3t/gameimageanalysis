@@ -7,9 +7,9 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Bir slot ızgarasını oyundan yakalar ve her slotu sınıflandırır.
@@ -69,25 +69,25 @@ public class InventoryAnalyzer {
     }
 
     /**
-     * Verilen eşya tipleri arasından toplamı en az olanı döndürür (ör. bitmeye en yakın malzeme).
-     * Envanterde hiç bulunmayan tip 0 sayılır; adedi okunamayan tip atlanır.
+     * Sınırına inmiş eşyalar: envanterdeki toplamı sınırı veya altında olanlar (ör. bitmek üzere olan malzeme).
+     * {@link InventoryObject.STATUS#BLANK} için boş slot sayısına bakılır. Envanterde hiç bulunmayan eşya 0 sayılır;
+     * adedi okunamayan eşya atlanır.
      *
-     * @param totals {@link #totals(List)} sonucu
-     * @param among  karşılaştırılacak eşya tipleri
-     * @return en az olan tip ve adedi; karşılaştırılacak tip yoksa null
+     * @param limits eşya başına sınır; sonuç bu sırayla döner
+     * @return sorunlu eşyalar ve envanterdeki adetleri; sorun yoksa boş
      */
-    public static Map.Entry<InventoryObject.STATUS, Integer> lowest(Map<InventoryObject.STATUS, Integer> totals,
-                                                                   Set<InventoryObject.STATUS> among) {
-        Map.Entry<InventoryObject.STATUS, Integer> lowest = null;
-        for (InventoryObject.STATUS type : among) {
+    public static Map<InventoryObject.STATUS, Integer> troubles(List<InventoryObject> slots,
+                                                                Map<InventoryObject.STATUS, Integer> limits) {
+        Map<InventoryObject.STATUS, Integer> totals = totals(slots);
+        totals.put(InventoryObject.STATUS.BLANK,
+                (int) slots.stream().filter(slot -> slot.getStatus() == InventoryObject.STATUS.BLANK).count());
+        Map<InventoryObject.STATUS, Integer> troubles = new LinkedHashMap<>();
+        limits.forEach((type, limit) -> {
             int total = totals.getOrDefault(type, 0);
-            if (total == SlotCountReader.UNREADABLE) {
-                continue;
+            if (total != SlotCountReader.UNREADABLE && total <= limit) {
+                troubles.put(type, total);
             }
-            if (lowest == null || total < lowest.getValue()) {
-                lowest = Map.entry(type, total);
-            }
-        }
-        return lowest;
+        });
+        return troubles;
     }
 }
