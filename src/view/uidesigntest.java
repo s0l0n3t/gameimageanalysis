@@ -14,7 +14,6 @@ import core.PanelStateDetector;
 import core.IPanelWarning;
 import core.IAppLogger;
 import Infrastructure.AppLogger;
-import Exception.GameException;
 import core.SlotCountReader;
 import core.InventoryAnalyzer;
 import model.Drop;
@@ -184,12 +183,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
                     }
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-                    // Uygulamanın kendi hataları türüyle, diğerleri "beklenmeyen" olarak loglanır
-                    if (cause instanceof GameException gameError) {
-                        logger.error(gameError.getType(), gameError.getMessage());
-                    } else {
-                        logger.error(ErrorType.UNEXPECTED, String.valueOf(cause));
-                    }
+                    logger.error(cause); // hata kodu ve log seviyesi hatanın türünden gelir
                     showStopped("Hata: " + cause.getMessage());
                     stopChecking("hata"); // hata her turda tekrar açılmasın
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
