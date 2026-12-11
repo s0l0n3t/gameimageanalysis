@@ -2,7 +2,7 @@ package model;
 
 /**
  * Uygulamada oluşabilen hata türleri; her biri log kaydında kendi kodu ve başlığıyla görünür.
- * Kodlar gruplara ayrılır: 1xx oyun penceresi / yakalama, 2xx kaynak dosyaları, 3xx oyun içi durum, 9xx beklenmeyen.
+ * Kodlar gruplara ayrılır: 1xx oyun penceresi / yakalama, 2xx kaynak dosyaları, 3xx oyun içi durum, 4xx veritabanı, 9xx beklenmeyen.
  * Her türün ciddiyeti ({@link ErrorSeverity}) log seviyesini belirler: beklenen durumlar WARN, hatalar ERROR.
  * Yeni bir hata türü için ilgili gruba bir satır eklemek yeterlidir.
  */
@@ -29,6 +29,10 @@ public enum ErrorType {
     //Game State Errors
     /** Okunması gereken oyun paneli (ör. envanter) kapalı */
     PANEL_CLOSED(301, "Oyun paneli kapalı", ErrorSeverity.WARNING),
+
+    //Database Errors
+    /** Veritabanı dosyasına yazılamadı (dosya kilitli, klasör oluşturulamadı vb.) */
+    DATABASE_ERROR(401, "Veritabanına yazılamadı", ErrorSeverity.ERROR),
 
     //Unexpected Errors
     /** Türü tanımlanmamış hata */

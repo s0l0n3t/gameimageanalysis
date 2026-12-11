@@ -14,6 +14,7 @@ import core.PanelStateDetector;
 import core.IPanelWarning;
 import core.IAppLogger;
 import Infrastructure.AppLogger;
+import Infrastructure.SqliteEarningsRepository;
 import core.SlotCountReader;
 import core.InventoryAnalyzer;
 import model.Drop;
@@ -25,6 +26,7 @@ import view.theme.Theme;
 
 import javax.swing.*;
 import java.awt.*;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
 import java.util.List;
@@ -44,8 +46,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     private final GoldReader goldReader = new GoldReader(capture);
     private final NicknameReader nicknameReader = new NicknameReader(capture);
     private final IAppLogger logger = new AppLogger(uidesigntest.class);
-    /** Döngüde düşen eşyaları ve kazanılan coini bellekte tutar; her Start'ta sıfırlanır */
-    private final DropTracker dropTracker = new DropTracker(DROPS);
+    /** Döngüde düşen eşyaları ve kazanılan coini tutar (her Start'ta sıfırlanır); günlük kazancı veritabanına yazar */
+    private final DropTracker dropTracker = new DropTracker(DROPS, new SqliteEarningsRepository());
     /** Kartın "Malzeme" satırında bitmeye en yakını gösterilen eşyalar; yeni malzeme buraya eklenir */
     private static final Set<InventoryObject.STATUS> MATERIALS = EnumSet.of(
             InventoryObject.STATUS.WOLF, InventoryObject.STATUS.GENIE, InventoryObject.STATUS.GENIE_HAMMER);
@@ -105,7 +107,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
     /** Kontrolü hemen bir kez yapar, sonra her {@link #CHECK_INTERVAL_MS} aralığında tekrarlar; buton Stop olur */
     private void startChecking() {
         nickname = ""; // her yeni döngüde nick bir kez yeniden okunur (karakter değişmiş olabilir)
-        dropTracker.reset(); // droplar ve kazanılan coin yeni döngüyle sıfırdan sayılır
+        dropTracker.reset(LocalDateTime.now()); // droplar ve kazanılan coin yeni döngüyle sıfırdan sayılır
         recordingStart = System.currentTimeMillis();
         showRecordingTime();
         recordingTimer.start();
@@ -163,7 +165,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
                     return null; // uyarı panelGuard tarafından verildi
                 }
                 gold = goldReader.read();
-                return analyzer.analyze(SlotGrid.INVENTORY_BAG);
+                List<InventoryObject> slots = analyzer.analyze(SlotGrid.INVENTORY_BAG);
+                // Droplar ve kazanç burada işlenir: günlük kazanç veritabanına yazılır, arayüz beklemez
+                dropTracker.update(InventoryAnalyzer.totals(slots), gold);
+                return slots;
             }
 
             @Override
@@ -210,11 +215,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning {
 
     /**
      * Analiz sonucunu karta yazar: döngüde kazanılan coin, malzeme, Bus, MS, son drop;
-     * Details altında en üstte envanterdeki tüm coin, ardından her slot. Droplar bellekte kaydedilir.
+     * Details altında en üstte envanterdeki tüm coin, ardından her slot.
      */
     private void showInventory(SlotGrid grid, List<InventoryObject> slots, long gold) {
         Map<InventoryObject.STATUS, Integer> totals = InventoryAnalyzer.totals(slots);
-        dropTracker.update(totals, gold);
 
         coinLbl.setText(String.format("%,d", dropTracker.getEarnedGold())); // döngü başladığından beri kazanılan
         Drop lastDrop = dropTracker.lastDrop();
