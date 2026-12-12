@@ -84,6 +84,10 @@ public final class Theme {
     private static final String FONT_FOLDER = "/fonts/";
     /** Uygulamanın simgesi (pencere ve görev çubuğu); kare görüntü */
     private static final String APP_ICON_FILE = "/app/icon.png";
+    /** Uygulamanın renksiz simgesi: gizli simgelerdeyken kontrol çalışmıyorsa görünür */
+    private static final String INACTIVE_ICON_FILE = "/app/GIA_deactive_icon.png";
+    /** Hakkında penceresindeki görsel: simgedeki cin, çerçevesiz ve arka planı saydam */
+    private static final String ABOUT_ICON_FILE = "/app/about.png";
     /** Windows'un pencere / görev çubuğu / Alt+Tab için seçtiği simge boyları */
     private static final int[] APP_ICON_SIZES = {16, 20, 24, 32, 40, 48, 64, 128, 256};
     /** Normal kalınlık: Start butonu */
@@ -95,6 +99,10 @@ public final class Theme {
 
     public static final Font FONT_BODY = FONT_FACE_MEDIUM.deriveFont(13f);
     public static final Font FONT_SMALL = FONT_FACE_MEDIUM.deriveFont(12f);
+    /** Gizli simgelerdeki sağ tık menüsünün yazısı */
+    public static final Font FONT_MENU = new Font("Segoe UI", Font.PLAIN, 12);
+    /** Sağ tık menüsünün ana seçeneği */
+    public static final Font FONT_MENU_MAIN = FONT_MENU.deriveFont(Font.BOLD);
     /** Karttaki Start butonunun yazısı */
     public static final Font FONT_ACTION = FONT_FACE_REGULAR.deriveFont(12f);
     public static final Font FONT_APP_TITLE = FONT_FACE_BOLD.deriveFont(18f);
@@ -184,6 +192,8 @@ public final class Theme {
     public static final int TABLE_ICON_SIZE = 13;
     /** Tablo başlığındaki sıralama okunun boyu */
     public static final int SORT_ICON_SIZE = 11;
+    /** Hakkında penceresinin ortasındaki görselin boyu */
+    private static final int ABOUT_ICON_SIZE = 112;
     /** Bildirim penceresindeki kapatma (X) simgesinin boyu */
     public static final int CLOSE_ICON_SIZE = 13;
     /** Üst bardaki bağlantı (wifi) simgesinin boyu */
@@ -244,18 +254,40 @@ public final class Theme {
      * (pencere başlığı, görev çubuğu ve Alt+Tab en uygun boyu kendisi seçer).
      */
     public static List<Image> appIcons() {
-        try (InputStream in = Theme.class.getResourceAsStream(APP_ICON_FILE)) {
+        BufferedImage icon = loadImage(APP_ICON_FILE);
+        List<Image> icons = new ArrayList<>();
+        for (int size : APP_ICON_SIZES) {
+            icons.add(icon.getScaledInstance(size, size, Image.SCALE_SMOOTH));
+        }
+        return icons;
+    }
+
+    /**
+     * Uygulamanın gizli simgelerdeki (sistem tepsisi) simgesi, ekran ölçeğine göre yumuşak küçültülmüş olarak.
+     *
+     * @param running kontrol çalışıyorsa renkli, çalışmıyorsa renksiz simge
+     */
+    public static Image trayIcon(boolean running) {
+        double scale = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
+                .getDefaultConfiguration().getDefaultTransform().getScaleX();
+        int size = (int) Math.round(SystemTray.getSystemTray().getTrayIconSize().width * scale);
+        return loadImage(running ? APP_ICON_FILE : INACTIVE_ICON_FILE).getScaledInstance(size, size, Image.SCALE_SMOOTH);
+    }
+
+    /** Hakkında penceresinin ortasındaki görsel */
+    public static Icon aboutIcon() {
+        return new ImageIcon(loadImage(ABOUT_ICON_FILE)
+                .getScaledInstance(ABOUT_ICON_SIZE, ABOUT_ICON_SIZE, Image.SCALE_SMOOTH));
+    }
+
+    private static BufferedImage loadImage(String path) {
+        try (InputStream in = Theme.class.getResourceAsStream(path)) {
             if (in == null) {
-                throw new IllegalStateException(APP_ICON_FILE + " bulunamadı");
+                throw new IllegalStateException(path + " bulunamadı");
             }
-            BufferedImage icon = ImageIO.read(in);
-            List<Image> icons = new ArrayList<>();
-            for (int size : APP_ICON_SIZES) {
-                icons.add(icon.getScaledInstance(size, size, Image.SCALE_SMOOTH));
-            }
-            return icons;
+            return ImageIO.read(in);
         } catch (IOException e) {
-            throw new IllegalStateException(APP_ICON_FILE + " okunamadı", e);
+            throw new IllegalStateException(path + " okunamadı", e);
         }
     }
 
@@ -313,6 +345,13 @@ public final class Theme {
     public static void styleNotificationText(JLabel label) {
         label.setFont(FONT_NOTIFICATION_TEXT);
         label.setForeground(TEXT_SECONDARY);
+    }
+
+    /** Tıklanınca bir sayfa açan yazı */
+    public static void styleLink(JLabel label) {
+        label.setFont(FONT_NOTIFICATION_TEXT);
+        label.setForeground(LINK);
+        label.setCursor(HAND_CURSOR);
     }
 
     /** Köşede duran küçük, soluk saat */

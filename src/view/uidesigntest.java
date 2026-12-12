@@ -76,6 +76,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private final IAppLogger logger = new AppLogger(uidesigntest.class);
     /** Döngünün başlayıp durduğunu, onu durduran hataları ve envanter sorunlarını ekranın sağ altında bildirir; Open oyunu öne getirir */
     private final INotifier notifier = new NotificationPresenter(this::openGame);
+    /** Pencere küçültülünce gizli simgelere indirir; simge kontrolün durumunu, üstüne gelince {@link #summary} özetini gösterir */
+    private final AppTray tray = new AppTray(this, this::summary, () -> this.startBtn.doClick());
     /** Döngüde düşen eşyaları ve kazanılan coini tutar (her Start'ta sıfırlanır); günlük kazancı karakterin veritabanına yazar */
     private final IEarningsRepository earnings = new SqliteEarningsRepository();
     /** Uzak sunucu (REST API); ulaşılabiliyorsa üst bardaki modül aktif görünür */
@@ -137,6 +139,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private final Timer recordingTimer = new Timer(1000, e -> showRecordingTime());
     /** Döngünün başladığı an (ms); sayaç buradan sayar */
     private long recordingStart;
+    /** Kartta en son gösterilen çalışma süresi; döngü durunca son değerde kalır */
+    private String elapsed = EMPTY_VALUE;
     /** Başladı bildirimi bu döngüde henüz gösterilmedi */
     private boolean startPending;
     /** Süren (ya da son) kontrol; bitmeden yenisi başlatılmaz, Stop / Reload sonucunu yok sayar */
@@ -364,9 +368,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         setRunning(false);
     }
 
-    /** Start butonu: kontrol sürerken "Stop", dururken "Start service" */
+    /** Start butonu: kontrol sürerken "Stop", dururken "Start service"; gizli simgelerdeki simge de değişir */
     private void setRunning(boolean running) {
         startBtn.setText(running ? "Stop" : "Start service");
+        tray.setRunning(running);
     }
 
     /**
@@ -616,7 +621,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
      */
     private void showStopped(String reason, String detail) {
         recordingTimer.stop();
-        recordingLbl.setText(RECORDED_TEXT + elapsedText(elapsedSeconds()));
+        elapsed = elapsedText(elapsedSeconds());
+        recordingLbl.setText(RECORDED_TEXT + elapsed);
         setStatus(CardStatus.STOPPED);
         inventoryListModel.clear();
         inventoryListModel.addElement(reason);
@@ -862,7 +868,18 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
 
     /** "recording for" satırına döngünün başından beri geçen süreyi yazar */
     private void showRecordingTime() {
-        recordingLbl.setText(RECORDING_TEXT + elapsedText(elapsedSeconds()));
+        elapsed = elapsedText(elapsedSeconds());
+        recordingLbl.setText(RECORDING_TEXT + elapsed);
+    }
+
+    /** Gizli simgelerdeki simgenin üstüne gelince çıkan yazı: geçen süre ve bu sürede düşen bus ve ms */
+    private String summary() {
+        if (elapsed.equals(EMPTY_VALUE)) {
+            return getTitle(); // döngü hiç başlamadı ya da Reload'a basıldı
+        }
+        return "Elapsed: " + elapsed
+                + "\nBus: " + dropTracker.countOf(InventoryObject.STATUS.BUS)
+                + "\nMS: " + dropTracker.countOf(InventoryObject.STATUS.MS);
     }
 
     /** Döngünün başından beri geçen saniye */
@@ -1372,7 +1389,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         notifier.clear();
         stopByUser("Reload'a basıldı");
         resetCard();
-        recordingLbl.setText(RECORDING_TEXT + EMPTY_VALUE);
+        elapsed = EMPTY_VALUE;
+        recordingLbl.setText(RECORDING_TEXT + elapsed);
     }//GEN-LAST:event_reloadBtnActionPerformed
 
     private void detailsLblMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_detailsLblMouseClicked

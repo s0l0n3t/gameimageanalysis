@@ -6,12 +6,12 @@ import model.InventoryObject;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Döngü boyunca düşen eşyaları ve kazanılan coini bellekte tutar.
@@ -33,7 +33,7 @@ public class DropTracker {
     /** İzlenen eşyaların son kontroldeki toplamı */
     private final Map<InventoryObject.STATUS, Integer> lastTotals = new EnumMap<>(InventoryObject.STATUS.class);
     /** Döngüde düşen eşyalar, düştükleri sırayla */
-    private final List<Drop> drops = new ArrayList<>();
+    private final List<Drop> drops = new CopyOnWriteArrayList<>(); // arka planda eklenirken arayüz okuyabilir
     /** Son kontroldeki coin; henüz okunmadıysa {@link GoldReader#UNREADABLE} */
     private long lastGold = GoldReader.UNREADABLE;
     /** Döngüde kazanılan coin (yalnızca artışlar) */
@@ -123,6 +123,11 @@ public class DropTracker {
     /** Son düşen eşya; döngüde henüz drop yoksa null */
     public Drop lastDrop() {
         return drops.isEmpty() ? null : drops.get(drops.size() - 1);
+    }
+
+    /** Döngüde verilen eşyadan düşen toplam adet */
+    public int countOf(InventoryObject.STATUS type) {
+        return drops.stream().filter(drop -> drop.getType() == type).mapToInt(Drop::getCount).sum();
     }
 
     /** Döngüde kazanılan coin */
