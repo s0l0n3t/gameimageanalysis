@@ -81,7 +81,7 @@ public enum GameRegion {
         int y = bottom ? clientHeight - offsetY - height : offsetY;
 
         if (x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight) {
-            throw new GameException(ErrorType.REGION_OUT_OF_SCREEN, name() + " bölgesi oyun ekranına sığmıyor ("
+            throw new GameException(ErrorType.REGION_OUT_OF_SCREEN, name() + " region does not fit the game screen ("
                     + clientWidth + "x" + clientHeight + ")");
         }
         return new Rectangle(x, y, width, height);

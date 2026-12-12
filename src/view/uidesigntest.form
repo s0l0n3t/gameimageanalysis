@@ -74,10 +74,12 @@
                       <Component id="titleButtons" alignment="0" min="-2" max="-2" attributes="0"/>
                       <Group type="102" alignment="0" attributes="0">
                           <EmptySpace min="-2" pref="6" max="-2" attributes="0"/>
-                          <Group type="103" groupAlignment="3" attributes="0">
-                              <Component id="upperlblfirst" alignment="3" min="-2" max="-2" attributes="0"/>
-                              <Component id="upperlblsecond" alignment="3" min="-2" max="-2" attributes="0"/>
-                              <Component id="upperlblstatus" alignment="3" min="-2" max="-2" attributes="0"/>
+                          <Group type="103" groupAlignment="2" attributes="0">
+                              <Group type="103" alignment="2" groupAlignment="3" attributes="0">
+                                  <Component id="upperlblfirst" alignment="3" min="-2" max="-2" attributes="0"/>
+                                  <Component id="upperlblsecond" alignment="3" min="-2" max="-2" attributes="0"/>
+                              </Group>
+                              <Component id="upperlblstatus" alignment="2" min="-2" max="-2" attributes="0"/>
                           </Group>
                       </Group>
                   </Group>
@@ -98,9 +100,6 @@
           </Properties>
         </Component>
         <Component class="javax.swing.JLabel" name="upperlblstatus">
-          <Properties>
-            <Property name="text" type="java.lang.String" value="module activated"/>
-          </Properties>
         </Component>
         <Container class="javax.swing.JPanel" name="titleButtons">
           <Properties>
@@ -144,9 +143,9 @@
                           <Group type="102" alignment="0" attributes="0">
                               <Component id="dailyPanel" min="-2" max="-2" attributes="0"/>
                               <EmptySpace type="unrelated" max="-2" attributes="0"/>
-                              <Group type="103" groupAlignment="0" attributes="0">
+                              <Group type="103" groupAlignment="0" max="-2" attributes="0">
                                   <Component id="apiPanel" alignment="0" min="-2" max="-2" attributes="0"/>
-                                  <Component id="periodPanel" alignment="0" min="-2" max="-2" attributes="0"/>
+                                  <Component id="periodPanel" alignment="0" max="32767" attributes="0"/>
                               </Group>
                           </Group>
                       </Group>
@@ -563,7 +562,7 @@
                           <Group type="103" groupAlignment="0" attributes="0">
                               <Component id="periodTitleLbl" min="-2" max="-2" attributes="0"/>
                               <Component id="periodDropsLbl" min="-2" max="-2" attributes="0"/>
-                              <Component id="periodChartPanel" pref="544" max="32767" attributes="0"/>
+                              <Component id="periodChartPanel" max="32767" attributes="0"/>
                           </Group>
                           <EmptySpace min="-2" pref="8" max="-2" attributes="0"/>
                       </Group>

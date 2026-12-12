@@ -170,6 +170,10 @@ public final class Theme {
     public static final int CARD_SHADOW_SIZE = 0;
     /** Kart ve kart içindeki liste çerçevesinin rengi */
     public static final Color CARD_LINE = BORDER;
+    /** Tıklanabilir kartın (ör. bildirim) zemini: üstüne gelince */
+    public static final Color CARD_HOVER_BG = new Color(0xF3F3F3);
+    /** Tıklanabilir kartın zemini: basılıyken */
+    public static final Color CARD_PRESSED_BG = new Color(0xE6E6E6);
     /** Kart içindeki liste çerçevesinin köşe yuvarlaklığı (çap) */
     public static final int LIST_ARC = 10;
     /** Başlıklı kartta başlık şeridinin yüksekliği (kartın üst kenarından) */
@@ -182,6 +186,8 @@ public final class Theme {
     public static final int SORT_ICON_SIZE = 11;
     /** Bildirim penceresindeki kapatma (X) simgesinin boyu */
     public static final int CLOSE_ICON_SIZE = 13;
+    /** Üst bardaki bağlantı (wifi) simgesinin boyu */
+    public static final int MODULE_ICON_SIZE = 18;
     /** Bildirim penceresinin ekranın sağ ve alt kenarına uzaklığı */
     public static final int NOTIFICATION_MARGIN = 16;
     /** Pencere içeriğinin fare tekerleğiyle bir adımda kaydığı mesafe */
@@ -321,7 +327,7 @@ public final class Theme {
         label.setForeground(TEXT_SECONDARY);
     }
 
-    /** Köşeleri tamamen yuvarlak durum rozeti ("ready", "module power on" gibi) */
+    /** Köşeleri tamamen yuvarlak durum rozeti ("Ready", "Stopped" gibi) */
     public static void styleBadge(JLabel label, Color background, Color foreground) {
         label.setFont(FONT_BADGE);
         // Saydam bırakılır: FlatLaf yuvarlak zemini yine çizer ama köşelere üst panelin rengini basmaz
@@ -438,6 +444,7 @@ public final class Theme {
         // Sağdaki pay: ekran ölçeğinde (ör. %150) yazı biraz genişleyince satırın son harfi kesilmez
         text.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
         text.setFocusable(false);
+        text.setHighlighter(null); // üstünde fare sürüklenince yazı seçilmez
     }
 
     /** Kart içindeki liste / metin alanının kaydırma çerçevesi: gri, yuvarlak, zemini kart rengi */

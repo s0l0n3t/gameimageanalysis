@@ -100,6 +100,25 @@ public class LineIcon implements Icon {
                 g.draw(new Line2D.Float(13, 3, 3, 13));
             }
         },
+        /** Wifi (bağlantı var) */
+        WIFI {
+            @Override
+            void draw(Graphics2D g) {
+                g.fill(waves());
+                g.fill(wave(3.35f));
+            }
+        },
+        /** Ortasında ünlem olan wifi (bağlantı yok) */
+        WIFI_OFF {
+            @Override
+            void draw(Graphics2D g) {
+                Area waves = waves();
+                waves.subtract(new Area(new Rectangle2D.Float(6.4f, 0, 3.2f, 16))); // ünlemin iki yanındaki boşluk
+                g.fill(waves);
+                g.draw(new Line2D.Float(8, 2, 8, 9.7f));
+                g.fill(new Ellipse2D.Float(6.9f, 11.5f, 2.2f, 2.2f));
+            }
+        },
         /** Kutu (drop kaydı) */
         BOX {
             @Override
@@ -148,6 +167,20 @@ public class LineIcon implements Icon {
 
         /** 16 birimlik ızgarada çizer */
         abstract void draw(Graphics2D g);
+
+        /** Wifi işaretinin iki yayı */
+        private static Area waves() {
+            Area waves = wave(11);
+            waves.subtract(wave(9));
+            waves.add(wave(7.2f));
+            waves.subtract(wave(5.2f));
+            return waves;
+        }
+
+        /** Wifi işaretinin alt ucundan yukarı açılan dilim */
+        private static Area wave(float radius) {
+            return new Area(new Arc2D.Float(8 - radius, 13.5f - radius, 2 * radius, 2 * radius, 45, 90, Arc2D.PIE));
+        }
 
         private static Path2D polyline(float... points) {
             Path2D.Float path = new Path2D.Float();

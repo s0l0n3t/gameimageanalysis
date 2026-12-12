@@ -14,11 +14,14 @@ public interface INotifier {
     /**
      * Bildirimi gösterir; önceki bildirim varsa yerine geçer.
      *
-     * @param headline ne olduğu, kısa (ör. "Envanter kapalı, kontrol durdu")
+     * @param headline ne olduğu, kısa (ör. "Inventory is closed, service stopped")
      * @param detail   ayrıntı ya da kullanıcının yapması gereken
      * @param severity {@link ErrorSeverity#ERROR} kullanıcı kapatana kadar kalır, {@link ErrorSeverity#WARNING} süreyle kapanır
      */
     void show(String headline, String detail, ErrorSeverity severity);
+
+    /** Yalnızca bilgi verir (ör. kontrol başladı): kullanıcıdan bir iş beklemez, süreyle kapanır */
+    void inform(String headline, String detail);
 
     /** Gösterilen bildirim varsa kapatır */
     void clear();

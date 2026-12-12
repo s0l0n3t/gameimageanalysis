@@ -9,7 +9,8 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * Sağ alttaki bildirim penceresi: üstte uygulamanın adı, altında ne olduğu (kalın) ve ayrıntısı, en altta butonlar
- * ve saat. Open verilen işi çalıştırır (oyunu öne getirir), Dismiss ve X kapatır. Yerini ve süresini {@link NotificationPresenter} belirler.
+ * ve saat. Open verilen işi çalıştırır (oyunu öne getirir), Dismiss, X ve bildirimin herhangi bir yerine
+ * tıklamak kapatır. Yerini ve süresini {@link NotificationPresenter} belirler.
  * Uygulamanın kartlarıyla aynı görünür; her zaman üstte durur ama açılınca klavye odağını oyundan almaz.
  */
 public class NotificationDialog extends javax.swing.JDialog {
@@ -23,7 +24,7 @@ public class NotificationDialog extends javax.swing.JDialog {
     /**
      * @param headline ne olduğu, kısa
      * @param detail   ayrıntı; uzunsa alt satıra geçer ve pencere aşağı doğru büyür
-     * @param open     Open'a basılınca yapılacak iş
+     * @param open     Open'a basılınca yapılacak iş; null ise Open yoktur
      */
     public NotificationDialog(String headline, String detail, Runnable open) {
         super((Frame) null, false); // ana pencereye bağlı değildir: o küçültülse de görünür
@@ -34,6 +35,11 @@ public class NotificationDialog extends javax.swing.JDialog {
         // Ortada bir hata penceresi açıkken de butonları çalışır
         setModalExclusionType(Dialog.ModalExclusionType.APPLICATION_EXCLUDE);
         applyTheme();
+        CardClickListener.install(cardPanel, this::dispose, messageArea); // her yeri Dismiss gibi kapatır
+        if (open == null) { // Dismiss, Open'ın yerine geçer
+            cardPanel.remove(dismissBtn);
+            ((GroupLayout) cardPanel.getLayout()).replace(openBtn, dismissBtn);
+        }
 
         headlineLbl.setText(headline);
         timeLbl.setText(LocalTime.now().format(TIME));

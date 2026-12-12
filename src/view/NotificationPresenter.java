@@ -16,7 +16,7 @@ public class NotificationPresenter implements INotifier {
 
     /** Open'a basılınca yapılacak iş */
     private final Runnable open;
-    /** Uyarı bildirimini süresi dolunca kapatır */
+    /** Süreli bildirimi (uyarı, bilgi) süresi dolunca kapatır */
     private final Timer closeTimer = new Timer(NotificationConfig.WARNING_DURATION_MS, e -> clear());
     /** Son gösterilen bildirim; yoksa null */
     private NotificationDialog current;
@@ -29,6 +29,15 @@ public class NotificationPresenter implements INotifier {
 
     @Override
     public void show(String headline, String detail, ErrorSeverity severity) {
+        show(headline, detail, open, severity == ErrorSeverity.WARNING);
+    }
+
+    @Override
+    public void inform(String headline, String detail) {
+        show(headline, detail, null, true);
+    }
+
+    private void show(String headline, String detail, Runnable open, boolean timed) {
         onUiThread(() -> {
             close();
             current = new NotificationDialog(headline, detail, open);
@@ -36,7 +45,7 @@ public class NotificationPresenter implements INotifier {
             current.setLocation(desktop.x + desktop.width - current.getWidth() - Theme.NOTIFICATION_MARGIN,
                     desktop.y + desktop.height - current.getHeight() - Theme.NOTIFICATION_MARGIN);
             current.setVisible(true);
-            if (severity == ErrorSeverity.WARNING) {
+            if (timed) {
                 closeTimer.restart();
             }
         });

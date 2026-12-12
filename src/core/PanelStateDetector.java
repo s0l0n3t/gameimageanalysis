@@ -70,11 +70,11 @@ public class PanelStateDetector {
             String path = MARKER_FOLDER + p.name() + ".png";
             try (InputStream in = PanelStateDetector.class.getResourceAsStream(path)) {
                 if (in == null) {
-                    throw new GameException(ErrorType.RESOURCE_NOT_FOUND, path + " bulunamadı");
+                    throw new GameException(ErrorType.RESOURCE_NOT_FOUND, path + " not found");
                 }
                 return ImageIO.read(in);
             } catch (IOException e) {
-                throw new GameException(ErrorType.RESOURCE_UNREADABLE, path + " okunamadı", e);
+                throw new GameException(ErrorType.RESOURCE_UNREADABLE, path + " could not be read", e);
             }
         });
     }

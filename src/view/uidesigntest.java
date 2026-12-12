@@ -74,7 +74,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private final GoldReader goldReader = new GoldReader(capture);
     private final NicknameReader nicknameReader = new NicknameReader(capture);
     private final IAppLogger logger = new AppLogger(uidesigntest.class);
-    /** Döngüyü durduran hataları ve envanter sorunlarını ekranın sağ altında bildirir; Open oyunu öne getirir */
+    /** Döngünün başlayıp durduğunu, onu durduran hataları ve envanter sorunlarını ekranın sağ altında bildirir; Open oyunu öne getirir */
     private final INotifier notifier = new NotificationPresenter(this::openGame);
     /** Döngüde düşen eşyaları ve kazanılan coini tutar (her Start'ta sıfırlanır); günlük kazancı karakterin veritabanına yazar */
     private final IEarningsRepository earnings = new SqliteEarningsRepository();
@@ -137,6 +137,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private final Timer recordingTimer = new Timer(1000, e -> showRecordingTime());
     /** Döngünün başladığı an (ms); sayaç buradan sayar */
     private long recordingStart;
+    /** Başladı bildirimi bu döngüde henüz gösterilmedi */
+    private boolean startPending;
     /** Süren (ya da son) kontrol; bitmeden yenisi başlatılmaz, Stop / Reload sonucunu yok sayar */
     private SwingWorker<List<InventoryObject>, Void> analysis;
     /**
@@ -310,12 +312,33 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         dropTracker.reset(start); // droplar ve kazanılan coin yeni döngüyle sıfırdan sayılır
         day = start.toLocalDate();
         recordingStart = System.currentTimeMillis();
+        startPending = true;
         showRecordingTime();
         recordingTimer.start();
         logger.info("Kontrol başladı (her " + CHECK_INTERVAL_MS / 1000 + " saniyede bir)");
         setRunning(true);
         analyzeInventory();
         checkTimer.start();
+    }
+
+    /**
+     * Döngünün ilk başarılı turunda başladığını bildirir. Start'a basılınca değil burada gösterilir:
+     * ekran görüntüsü alınırken açık olan bildirim oyunun üstünü kapatabilir.
+     */
+    private void showStarted() {
+        if (startPending) {
+            startPending = false;
+            notifier.inform("Service started", "Checking every " + CHECK_INTERVAL_MS / 1000 + " seconds.");
+        }
+    }
+
+    /** Kullanıcı Stop ya da Reload'a bastı: döngü sürüyorsa durdurur ve durduğunu bildirir */
+    private void stopByUser(String reason) {
+        boolean running = checkTimer.isRunning();
+        stopChecking(reason);
+        if (running) {
+            notifier.inform("Service stopped", "Running time: " + elapsedText(elapsedSeconds()));
+        }
     }
 
     /**
@@ -401,6 +424,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                     nickname = name;
                     showNickname();
                     if (slots != null) {
+                        showStarted(); // envanterde sorun varsa onun bildirimi bunun yerine geçer
                         showInventory(SlotGrid.INVENTORY_BAG, slots, gold);
                         showDaily();
                         showPeriod();
@@ -410,10 +434,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                     logger.error(cause); // hata kodu ve log seviyesi hatanın türünden gelir
-                    showStopped("Hata oluştu, kontrol durdu", cause.getMessage());
+                    showStopped("An error occurred, service stopped", cause.getMessage());
                     stopChecking("hata"); // hata her turda tekrar açılmasın
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
-                            "Yakalama hatası", JOptionPane.ERROR_MESSAGE);
+                            "Capture error", JOptionPane.ERROR_MESSAGE);
                 }
             }
         };
@@ -429,8 +453,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     public void panelClosed(GamePanel panel) {
         logger.error(ErrorType.PANEL_CLOSED, panel.name() + " kapalı; oyunda '" + panel.getHotkey() + "' tuşuyla açılmalı");
         SwingUtilities.invokeLater(() -> {
-            showStopped("Envanter kapalı, kontrol durdu",
-                    "Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar başlatın.");
+            showStopped("Inventory is closed, service stopped",
+                    "Open it in the game with the '" + panel.getHotkey() + "' key, then start again.");
         });
     }
 
@@ -445,9 +469,9 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                 ? "Genie durmuş; oyunda Knight Genie panelinden başlatılmalı"
                 : "Genie düğmesi ekranda bulunamadı; Knight Genie paneli açık ve görünür olmalı");
         SwingUtilities.invokeLater(() -> {
-            showStopped(stopped ? "Genie durmuş, kontrol durdu" : "Genie bulunamadı, kontrol durdu",
-                    stopped ? "Oyunda Genie'yi çalıştırıp tekrar başlatın."
-                            : "Genie panelini görünür bırakıp tekrar başlatın.");
+            showStopped(stopped ? "Genie has stopped, service stopped" : "Genie not found, service stopped",
+                    stopped ? "Start Genie in the game, then start again."
+                            : "Keep the Genie panel visible, then start again.");
         });
     }
 
@@ -470,7 +494,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                     notifier.clear();
                 } catch (Exception ex) {
                     ErrorLog log = logger.error(ex.getCause() != null ? ex.getCause() : ex);
-                    notifier.show("Oyun öne getirilemedi", log.getDetail(), ErrorSeverity.ERROR);
+                    notifier.show("Could not bring the game to front", log.getDetail(), ErrorSeverity.ERROR);
                 }
             }
         }.execute();
@@ -495,7 +519,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         String trouble = String.join(", ", troubles);
         if (!trouble.isEmpty() && !trouble.equals(lastTrouble)) {
             logger.error(ErrorType.INVENTORY_TROUBLE, trouble);
-            notifier.show("Envanterde sorun var", trouble, ErrorSeverity.WARNING);
+            notifier.show("Inventory trouble", trouble, ErrorSeverity.WARNING);
         }
         lastTrouble = trouble;
         materialLbl.setText(troubles.isEmpty() ? EMPTY_VALUE
@@ -529,29 +553,24 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         showDetails(false);
     }
 
-    /** Üst bardaki modülün durumları: uzak sunucuya ulaşılabiliyorsa aktif */
+    /** Üst bardaki modülün durumları ve simgeleri: uzak sunucuya ulaşılabiliyorsa aktif */
     private enum ModuleStatus {
-        ACTIVE("module activated", Theme.SUCCESS_BG, Theme.SUCCESS_FG, Theme.SUCCESS_DOT),
-        INACTIVE("module not activated", Theme.FAILED_BG, Theme.FAILED_FG, Theme.FAILED_DOT);
+        ACTIVE("Connected", LineIcon.Shape.WIFI),
+        INACTIVE("Unable to connect to the remote server", LineIcon.Shape.WIFI_OFF);
 
         private final String text;
-        private final Color background;
-        private final Color foreground;
-        private final Color dot;
+        private final LineIcon.Shape icon;
 
-        ModuleStatus(String text, Color background, Color foreground, Color dot) {
+        ModuleStatus(String text, LineIcon.Shape icon) {
             this.text = text;
-            this.background = background;
-            this.foreground = foreground;
-            this.dot = dot;
+            this.icon = icon;
         }
     }
 
-    /** Üst bardaki modül rozetini verilen duruma geçirir */
+    /** Üst bardaki modül simgesini verilen duruma geçirir; açıklaması üstüne gelince görünür */
     private void setModuleStatus(ModuleStatus status) {
-        upperlblstatus.setText(status.text);
-        Theme.styleBadge(upperlblstatus, status.background, status.foreground);
-        Theme.addStatusDot(upperlblstatus, status.dot);
+        upperlblstatus.setIcon(new LineIcon(status.icon, Theme.TEXT_PRIMARY, Theme.MODULE_ICON_SIZE));
+        upperlblstatus.setToolTipText(status.text);
     }
 
     /**
@@ -997,8 +1016,6 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
 
         upperlblsecond.setText("image-analysis v0.1.0");
 
-        upperlblstatus.setText("module activated");
-
         titleButtons.setOpaque(false);
 
         javax.swing.GroupLayout titleButtonsLayout = new javax.swing.GroupLayout(titleButtons);
@@ -1033,9 +1050,10 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                     .addComponent(titleButtons, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addGroup(jPanel1Layout.createSequentialGroup()
                         .addGap(6, 6, 6)
-                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                            .addComponent(upperlblfirst)
-                            .addComponent(upperlblsecond)
+                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.CENTER)
+                            .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                                .addComponent(upperlblfirst)
+                                .addComponent(upperlblsecond))
                             .addComponent(upperlblstatus))))
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
@@ -1275,7 +1293,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                 .addGroup(periodPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(periodTitleLbl)
                     .addComponent(periodDropsLbl)
-                    .addComponent(periodChartPanel, javax.swing.GroupLayout.DEFAULT_SIZE, 544, Short.MAX_VALUE))
+                    .addComponent(periodChartPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
                 .addGap(8, 8, 8))
         );
         periodPanelLayout.setVerticalGroup(
@@ -1300,9 +1318,9 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                     .addGroup(contentPanelLayout.createSequentialGroup()
                         .addComponent(dailyPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addGroup(contentPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                        .addGroup(contentPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
                             .addComponent(apiPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(periodPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))))
+                            .addComponent(periodPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))))
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         contentPanelLayout.setVerticalGroup(
@@ -1344,7 +1362,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private void startBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_startBtnActionPerformed
         notifier.clear();
         if (checkTimer.isRunning()) {
-            stopChecking("Stop'a basıldı");
+            stopByUser("Stop'a basıldı");
         } else {
             requestStart();
         }
@@ -1352,7 +1370,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
 
     private void reloadBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_reloadBtnActionPerformed
         notifier.clear();
-        stopChecking("Reload'a basıldı");
+        stopByUser("Reload'a basıldı");
         resetCard();
         recordingLbl.setText(RECORDING_TEXT + EMPTY_VALUE);
     }//GEN-LAST:event_reloadBtnActionPerformed

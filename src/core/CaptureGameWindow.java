@@ -72,7 +72,7 @@ public class CaptureGameWindow {
     private static WinDef.HWND focusedWindow() throws InterruptedException {
         WinDef.HWND hwnd = findWindow(GAME_WINDOW_TITLE);
         if (hwnd == null) {
-            throw new GameException(ErrorType.GAME_WINDOW_NOT_FOUND, GAME_WINDOW_TITLE + " penceresi bulunamadı");
+            throw new GameException(ErrorType.GAME_WINDOW_NOT_FOUND, GAME_WINDOW_TITLE + " window not found");
         }
 
         bringToFront(hwnd);
@@ -105,10 +105,10 @@ public class CaptureGameWindow {
             Thread.sleep(POLL_INTERVAL_MS);
         }
         if (User32Ext.INSTANCE.IsIconic(hwnd) || getClientArea(hwnd).isEmpty()) {
-            throw new GameException(ErrorType.GAME_WINDOW_NOT_RESTORED, "Oyun penceresi simge durumundan açılamadı; oyunu görev çubuğundan açıp tekrar deneyin");
+            throw new GameException(ErrorType.GAME_WINDOW_NOT_RESTORED, "The game window could not be restored; open it from the taskbar and try again");
         }
         if (!hwnd.equals(User32.INSTANCE.GetForegroundWindow())) {
-            throw new GameException(ErrorType.GAME_WINDOW_NOT_FOCUSED, "Oyun penceresi öne getirilemedi; oyunu bir kez tıklayıp tekrar deneyin");
+            throw new GameException(ErrorType.GAME_WINDOW_NOT_FOCUSED, "The game window could not be focused; click the game once and try again");
         }
         Thread.sleep(FOCUS_DELAY_MS); // oyunun yeni karesini çizmesi için
     }
@@ -128,8 +128,8 @@ public class CaptureGameWindow {
         Kernel32.INSTANCE.SetLastError(0);
         User32.INSTANCE.ShowWindow(hwnd, User32.SW_RESTORE);
         if (Kernel32.INSTANCE.GetLastError() == ERROR_ACCESS_DENIED) {
-            throw new GameException(ErrorType.GAME_WINDOW_ACCESS_DENIED, "Oyun yönetici olarak çalıştığı için simge durumundan açılamıyor; "
-                    + "oyunu görev çubuğundan açın ya da bu uygulamayı da yönetici olarak çalıştırın");
+            throw new GameException(ErrorType.GAME_WINDOW_ACCESS_DENIED, "The game runs as administrator, so it cannot be restored; "
+                    + "open it from the taskbar or run this app as administrator too");
         }
     }
 

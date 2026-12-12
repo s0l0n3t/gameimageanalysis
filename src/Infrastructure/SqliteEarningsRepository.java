@@ -137,7 +137,7 @@ public class SqliteEarningsRepository implements IEarningsRepository {
             return new DailyEarnings(firstStart, coin, drops, events);
         } catch (SQLException | IOException e) {
             throw new GameException(ErrorType.DATABASE_READ_ERROR,
-                    StorageConfig.databaseFile(character) + " okunamadı: " + e.getMessage(), e);
+                    StorageConfig.databaseFile(character) + " could not be read: " + e.getMessage(), e);
         }
     }
 
@@ -157,7 +157,7 @@ public class SqliteEarningsRepository implements IEarningsRepository {
             return days;
         } catch (SQLException | IOException e) {
             throw new GameException(ErrorType.DATABASE_READ_ERROR,
-                    StorageConfig.databaseFile(character) + " okunamadı: " + e.getMessage(), e);
+                    StorageConfig.databaseFile(character) + " could not be read: " + e.getMessage(), e);
         }
     }
 
@@ -171,7 +171,7 @@ public class SqliteEarningsRepository implements IEarningsRepository {
             statement.executeUpdate();
         } catch (SQLException | IOException e) {
             throw new GameException(ErrorType.DATABASE_ERROR,
-                    StorageConfig.databaseFile(character) + " yazılamadı: " + e.getMessage(), e);
+                    StorageConfig.databaseFile(character) + " could not be written: " + e.getMessage(), e);
         }
     }
 
