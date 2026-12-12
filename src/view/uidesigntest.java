@@ -15,8 +15,10 @@ import core.PanelGuard;
 import core.PanelStateDetector;
 import core.IPanelWarning;
 import core.IGenieWarning;
+import core.IApiClient;
 import core.IAppLogger;
 import core.IEarningsRepository;
+import core.INotifier;
 import Infrastructure.AppLogger;
 import Infrastructure.HttpApiClient;
 import Infrastructure.SqliteEarningsRepository;
@@ -30,6 +32,8 @@ import model.ApiRecord;
 import model.DailyEarnings;
 import model.SendStatus;
 import model.Drop;
+import model.ErrorLog;
+import model.ErrorSeverity;
 import model.ErrorType;
 import model.GamePanel;
 import model.GenieState;
@@ -54,6 +58,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  *
@@ -69,13 +74,17 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private final GoldReader goldReader = new GoldReader(capture);
     private final NicknameReader nicknameReader = new NicknameReader(capture);
     private final IAppLogger logger = new AppLogger(uidesigntest.class);
+    /** Döngüyü durduran hataları ve envanter sorunlarını ekranın sağ altında bildirir; Open oyunu öne getirir */
+    private final INotifier notifier = new NotificationPresenter(this::openGame);
     /** Döngüde düşen eşyaları ve kazanılan coini tutar (her Start'ta sıfırlanır); günlük kazancı karakterin veritabanına yazar */
     private final IEarningsRepository earnings = new SqliteEarningsRepository();
+    /** Uzak sunucu (REST API); ulaşılabiliyorsa üst bardaki modül aktif görünür */
+    private final IApiClient apiClient = new HttpApiClient();
     /**
      * Kayıtları REST API'ye gönderir (adres config.ApiConfig'te) ve son gönderilenleri gönderim tablosu için tutar.
      * Log satırları ve hatalar AppLogger'dan, droplar DropTracker'dan, günlük özet döngü durunca buradan gelir.
      */
-    private final ApiPublisher apiPublisher = new ApiPublisher(new HttpApiClient(), ApiConfig.HISTORY_LIMIT);
+    private final ApiPublisher apiPublisher = new ApiPublisher(apiClient, ApiConfig.HISTORY_LIMIT);
     private final DropTracker dropTracker = new DropTracker(DROPS, earnings, new AppLogger(DropTracker.class), apiPublisher);
     /** Gönderim tablosunun içeriği: kayıtların gösterilen sayfası */
     private final ApiRecordTableModel apiModel = new ApiRecordTableModel();
@@ -100,6 +109,11 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
             InventoryObject.STATUS.MS, InventoryObject.STATUS.BUS));
     /** "Son drop" satırındaki saat biçimi */
     private static final DateTimeFormatter DROP_TIME = DateTimeFormatter.ofPattern("HH:mm");
+    /** Modül aktif değilken Start'a basılınca sorulan soru ve üstüne gelince görünen Türkçesi */
+    private static final String MODULE_MESSAGE = "Unable to connect to the remote server.";
+    private static final String MODULE_QUESTION = "Do you still want to proceed?";
+    private static final String MODULE_TRANSLATION =
+            "Uzak sunucu ile iletişim kurulamadı. Gene de başlatmak istiyor musunuz?";
     /** Sayacın önündeki yazı */
     private static final String RECORDING_TEXT = "recording for ";
     /** Döngü bir hatayla durunca (Stopped) sayacın önündeki yazı */
@@ -108,8 +122,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private static final String EMPTY_VALUE = "-";
     /** Nick okunmadan önce Name satırında gösterilen yazı */
     private static final String NAME_PLACEHOLDER = "Name";
-    /** Details açılınca kartın uzadığı yükseklik; envanter listesi bu alanı doldurur */
-    private static final int DETAILS_HEIGHT = 150;
+    /** Details açılınca kartın uzadığı yükseklik; envanter listesi bu alanı doldurur. Daha büyüğü pencereye sığmaz */
+    private static final int DETAILS_HEIGHT = 133;
     /** Details açık mı (açılış / kapanış hareketi sürerken de hedef durumu gösterir) */
     private boolean detailsOpen;
     /** Süren Details hareketi; yarıda tekrar basılırsa durdurulup bulunduğu yerden geri döner */
@@ -250,6 +264,42 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         resetCard();
         showDaily(); // karakter ilk turda okunur; o zamana kadar günlük ve haftalık / aylık kart boştur
         showPeriod();
+        checkModule(active -> { }); // rozet açılışta gerçek durumu göstersin
+    }
+
+    /**
+     * Uzak sunucuya ulaşılıp ulaşılamadığını arka planda denetler ve üst bardaki rozete yazar.
+     *
+     * @param then sonuç (modül aktif mi) belli olunca arayüz thread'inde yapılacak iş
+     */
+    private void checkModule(Consumer<Boolean> then) {
+        new SwingWorker<Boolean, Void>() {
+            @Override
+            protected Boolean doInBackground() {
+                return apiClient.isReachable();
+            }
+
+            @Override
+            protected void done() {
+                boolean active = resultNow();
+                setModuleStatus(active ? ModuleStatus.ACTIVE : ModuleStatus.INACTIVE);
+                then.accept(active);
+            }
+        }.execute();
+    }
+
+    /**
+     * Modül aktifse kontrolü başlatır; değilse önce yine de başlatılsın mı diye sorar.
+     * Denetim sürerken Start'a yeniden basılamaz.
+     */
+    private void requestStart() {
+        startBtn.setEnabled(false);
+        checkModule(active -> {
+            startBtn.setEnabled(true);
+            if (active || ConfirmDialog.ask(this, MODULE_MESSAGE, MODULE_QUESTION, MODULE_TRANSLATION)) {
+                startChecking();
+            }
+        });
     }
 
     /** Kontrolü hemen bir kez yapar, sonra her {@link #CHECK_INTERVAL_MS} aralığında tekrarlar; buton Stop olur */
@@ -291,10 +341,9 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         setRunning(false);
     }
 
-    /** Start butonu: kontrol sürerken Reload renginde "Stop", dururken "Start" */
+    /** Start butonu: kontrol sürerken "Stop", dururken "Start service" */
     private void setRunning(boolean running) {
-        startBtn.setText(running ? "Stop" : "Start");
-        startBtn.setForeground(running ? Theme.FAILED_FG : UIManager.getColor("Button.foreground"));
+        startBtn.setText(running ? "Stop" : "Start service");
     }
 
     /**
@@ -361,7 +410,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                     logger.error(cause); // hata kodu ve log seviyesi hatanın türünden gelir
-                    showStopped("Hata: " + cause.getMessage());
+                    showStopped("Hata oluştu, kontrol durdu", cause.getMessage());
                     stopChecking("hata"); // hata her turda tekrar açılmasın
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
                             "Yakalama hatası", JOptionPane.ERROR_MESSAGE);
@@ -380,8 +429,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     public void panelClosed(GamePanel panel) {
         logger.error(ErrorType.PANEL_CLOSED, panel.name() + " kapalı; oyunda '" + panel.getHotkey() + "' tuşuyla açılmalı");
         SwingUtilities.invokeLater(() -> {
-            showStopped("Envanter: kapalı",
-                    "Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar deneyin.");
+            showStopped("Envanter kapalı, kontrol durdu",
+                    "Oyunda '" + panel.getHotkey() + "' tuşuyla açıp tekrar başlatın.");
         });
     }
 
@@ -396,10 +445,35 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                 ? "Genie durmuş; oyunda Knight Genie panelinden başlatılmalı"
                 : "Genie düğmesi ekranda bulunamadı; Knight Genie paneli açık ve görünür olmalı");
         SwingUtilities.invokeLater(() -> {
-            showStopped(stopped ? "Genie: durmuş" : "Genie: bulunamadı",
-                    stopped ? "Oyunda Genie'yi başlatıp tekrar deneyin."
-                            : "Genie panelini görünür bırakıp tekrar deneyin.");
+            showStopped(stopped ? "Genie durmuş, kontrol durdu" : "Genie bulunamadı, kontrol durdu",
+                    stopped ? "Oyunda Genie'yi çalıştırıp tekrar başlatın."
+                            : "Genie panelini görünür bırakıp tekrar başlatın.");
         });
+    }
+
+    /**
+     * Bildirimdeki Open: oyunu arka planda öne getirir (pencerenin açılması beklenir) ve bildirimi kapatır;
+     * getirilemezse nedeni loglanır ve bildirimde gösterilir.
+     */
+    private void openGame() {
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                capture.focus();
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    notifier.clear();
+                } catch (Exception ex) {
+                    ErrorLog log = logger.error(ex.getCause() != null ? ex.getCause() : ex);
+                    notifier.show("Oyun öne getirilemedi", log.getDetail(), ErrorSeverity.ERROR);
+                }
+            }
+        }.execute();
     }
 
     /**
@@ -421,6 +495,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         String trouble = String.join(", ", troubles);
         if (!trouble.isEmpty() && !trouble.equals(lastTrouble)) {
             logger.error(ErrorType.INVENTORY_TROUBLE, trouble);
+            notifier.show("Envanterde sorun var", trouble, ErrorSeverity.WARNING);
         }
         lastTrouble = trouble;
         materialLbl.setText(troubles.isEmpty() ? EMPTY_VALUE
@@ -452,6 +527,31 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         }
         inventoryListModel.clear();
         showDetails(false);
+    }
+
+    /** Üst bardaki modülün durumları: uzak sunucuya ulaşılabiliyorsa aktif */
+    private enum ModuleStatus {
+        ACTIVE("module activated", Theme.SUCCESS_BG, Theme.SUCCESS_FG, Theme.SUCCESS_DOT),
+        INACTIVE("module not activated", Theme.FAILED_BG, Theme.FAILED_FG, Theme.FAILED_DOT);
+
+        private final String text;
+        private final Color background;
+        private final Color foreground;
+        private final Color dot;
+
+        ModuleStatus(String text, Color background, Color foreground, Color dot) {
+            this.text = text;
+            this.background = background;
+            this.foreground = foreground;
+            this.dot = dot;
+        }
+    }
+
+    /** Üst bardaki modül rozetini verilen duruma geçirir */
+    private void setModuleStatus(ModuleStatus status) {
+        upperlblstatus.setText(status.text);
+        Theme.styleBadge(upperlblstatus, status.background, status.foreground);
+        Theme.addStatusDot(upperlblstatus, status.dot);
     }
 
     /**
@@ -489,19 +589,21 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     /**
      * Döngü bir hatayla durdu: kart Stopped olur, sayaç durup "recorded" ile geçen süreyi gösterir,
      * Details listesinde yalnızca durma nedeni kalır (coin ve slot satırları kaldırılır) ve liste açılır.
+     * Aynı satırlar sağ alttaki bildirimde de gösterilir.
      * Karttaki son değerler silinmez; durmadan önceki bilgiler görünmeye devam eder.
      *
-     * @param reasonLines Details'e yazılacak satırlar (sırasıyla)
+     * @param reason ne olduğu, kısa (bildirimde kalın satır)
+     * @param detail ayrıntı ya da kullanıcının yapması gereken
      */
-    private void showStopped(String... reasonLines) {
+    private void showStopped(String reason, String detail) {
         recordingTimer.stop();
         recordingLbl.setText(RECORDED_TEXT + elapsedText(elapsedSeconds()));
         setStatus(CardStatus.STOPPED);
         inventoryListModel.clear();
-        for (String line : reasonLines) {
-            inventoryListModel.addElement(line);
-        }
+        inventoryListModel.addElement(reason);
+        inventoryListModel.addElement(detail);
         showDetails(true);
+        notifier.show(reason, detail, ErrorSeverity.ERROR);
     }
 
     /**
@@ -785,8 +887,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         Theme.styleHeader(jPanel1);
         Theme.styleAppTitle(upperlblfirst);
         Theme.styleSecondary(upperlblsecond);
-        Theme.styleBadge(upperlblstatus, Theme.FAILED_BG, Theme.FAILED_FG);
-        Theme.addStatusDot(upperlblstatus, Theme.FAILED_DOT);
+        setModuleStatus(ModuleStatus.INACTIVE); // denetim bitene kadar
 
         // imagePanel kartı
         Theme.styleCard(imagePanel);
@@ -798,9 +899,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         detailsLbl.setForeground(Theme.LINK);
         detailsLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         Theme.styleCardList(inventoryList, inventoryScroll);
-        reloadBtn.setForeground(Theme.FAILED_FG);
-        Theme.styleButton(startBtn);
-        Theme.styleButton(reloadBtn);
+        Theme.stylePrimaryButton(startBtn);
+        Theme.styleSecondaryButton(reloadBtn);
         materialLbl.setForeground(Theme.WARNING_FG);
         materialLbl.setFont(Theme.FONT_FACE_BOLD.deriveFont(Theme.FONT_BODY.getSize2D()));
 
@@ -982,7 +1082,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         inventoryList.setModel(inventoryListModel);
         inventoryScroll.setViewportView(inventoryList);
 
-        startBtn.setText("Start");
+        startBtn.setText("Start service");
         startBtn.addActionListener(this::startBtnActionPerformed);
 
         reloadBtn.setText("Reload");
@@ -1017,7 +1117,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                     .addComponent(detailsLbl)
                     .addComponent(inventoryScroll, javax.swing.GroupLayout.DEFAULT_SIZE, 320, Short.MAX_VALUE)
                     .addGroup(imagePanelLayout.createSequentialGroup()
-                        .addComponent(startBtn)
+                        .addComponent(startBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 110, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addGap(8, 8, 8)
                         .addComponent(reloadBtn)))
                 .addGap(12, 12, 12))
@@ -1054,11 +1154,11 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                 .addGap(16, 16, 16)
                 .addComponent(detailsLbl)
                 .addGap(6, 6, 6)
-                .addComponent(inventoryScroll, javax.swing.GroupLayout.DEFAULT_SIZE, 30, Short.MAX_VALUE)
+                .addComponent(inventoryScroll, javax.swing.GroupLayout.PREFERRED_SIZE, 15, Short.MAX_VALUE)
                 .addGap(12, 12, 12)
                 .addGroup(imagePanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                    .addComponent(startBtn)
-                    .addComponent(reloadBtn))
+                    .addComponent(startBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 34, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(reloadBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addGap(12, 12, 12))
         );
 
@@ -1242,14 +1342,16 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     }// </editor-fold>//GEN-END:initComponents
 
     private void startBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_startBtnActionPerformed
+        notifier.clear();
         if (checkTimer.isRunning()) {
             stopChecking("Stop'a basıldı");
         } else {
-            startChecking();
+            requestStart();
         }
     }//GEN-LAST:event_startBtnActionPerformed
 
     private void reloadBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_reloadBtnActionPerformed
+        notifier.clear();
         stopChecking("Reload'a basıldı");
         resetCard();
         recordingLbl.setText(RECORDING_TEXT + EMPTY_VALUE);

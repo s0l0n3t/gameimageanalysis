@@ -1,6 +1,7 @@
 package view.theme;
 
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.ui.FlatNativeWindowsLibrary;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -66,6 +67,13 @@ public final class Theme {
     /** Birincil buton ("Change", "Upload" gibi) */
     public static final Color ACCENT = new Color(0x1D5BD8);
     public static final Color ACCENT_FG = Color.WHITE;
+    /** Kartın ikincil butonu (Reload): beyaz, gri yazılı, altında hafif gölge */
+    public static final Color SECONDARY_BG = Color.WHITE;
+    public static final Color SECONDARY_FG = new Color(0x75757A);
+    public static final Color SECONDARY_SHADOW = new Color(0, 0, 0, 28);
+    /** Koyu buton (karttaki Start, pencerelerdeki Open / Proceed): griye dönük siyah */
+    public static final Color DARK_BG = new Color(0x2E2E2E);
+    public static final Color DARK_FG = SURFACE_BG;
 
     // ------------------------------------------------------------------
     // Yazı tipleri
@@ -78,7 +86,7 @@ public final class Theme {
     private static final String APP_ICON_FILE = "/app/icon.png";
     /** Windows'un pencere / görev çubuğu / Alt+Tab için seçtiği simge boyları */
     private static final int[] APP_ICON_SIZES = {16, 20, 24, 32, 40, 48, 64, 128, 256};
-    /** Normal kalınlık (şu an kullanılmıyor; ince yazı gerektiğinde buradan türetilir) */
+    /** Normal kalınlık: Start butonu */
     public static final Font FONT_FACE_REGULAR = loadFont("Inter-Regular.ttf");
     /** Biraz kalın: gövde yazıları */
     public static final Font FONT_FACE_MEDIUM = loadFont("Inter-Medium.ttf");
@@ -87,6 +95,8 @@ public final class Theme {
 
     public static final Font FONT_BODY = FONT_FACE_MEDIUM.deriveFont(13f);
     public static final Font FONT_SMALL = FONT_FACE_MEDIUM.deriveFont(12f);
+    /** Karttaki Start butonunun yazısı */
+    public static final Font FONT_ACTION = FONT_FACE_REGULAR.deriveFont(12f);
     public static final Font FONT_APP_TITLE = FONT_FACE_BOLD.deriveFont(18f);
     public static final Font FONT_SECTION_TITLE = FONT_FACE_BOLD.deriveFont(15f);
     public static final Font FONT_BADGE = FONT_FACE_BOLD.deriveFont(12f);
@@ -101,6 +111,13 @@ public final class Theme {
     /** Kartlardaki büyük değer (ör. "1 MS 2 BUS"): orta kalınlık, büyük boyutta Inter gibi hafif sıkı harf aralığı */
     public static final Font FONT_METRIC = FONT_FACE_MEDIUM.deriveFont(16f)
             .deriveFont(Map.of(TextAttribute.TRACKING, -0.015f));
+
+    // Bildirim Windows'un kendi yazı tipini kullanır (Segoe UI); Windows'ta kuruludur, uygulamayla dağıtılmaz
+    public static final Font FONT_NOTIFICATION_TITLE = new Font("Segoe UI Semibold", Font.PLAIN, 16);
+    public static final Font FONT_NOTIFICATION_HEADLINE = new Font("Segoe UI Semibold", Font.PLAIN, 13);
+    public static final Font FONT_NOTIFICATION_TEXT = new Font("Segoe UI", Font.PLAIN, 13);
+    public static final Font FONT_NOTIFICATION_BUTTON = new Font("Segoe UI Semibold", Font.PLAIN, 12);
+    public static final Font FONT_NOTIFICATION_TIME = new Font("Segoe UI", Font.PLAIN, 12);
 
     // ------------------------------------------------------------------
     // Ölçüler
@@ -163,6 +180,10 @@ public final class Theme {
     public static final int TABLE_ICON_SIZE = 13;
     /** Tablo başlığındaki sıralama okunun boyu */
     public static final int SORT_ICON_SIZE = 11;
+    /** Bildirim penceresindeki kapatma (X) simgesinin boyu */
+    public static final int CLOSE_ICON_SIZE = 13;
+    /** Bildirim penceresinin ekranın sağ ve alt kenarına uzaklığı */
+    public static final int NOTIFICATION_MARGIN = 16;
     /** Pencere içeriğinin fare tekerleğiyle bir adımda kaydığı mesafe */
     public static final int WINDOW_SCROLL_STEP = 24;
     /** Kart içindeki kaydırma çubuğunun tutamacı */
@@ -200,6 +221,9 @@ public final class Theme {
 
     /** Uygulama açılırken, herhangi bir pencere oluşturulmadan önce çağrılır. */
     public static void install() {
+        // Java 22 harf aralığı motorunu ilk yazıda yavaş açılan yeni bir yolla (FFM) çağırır; eski yol aynı motoru
+        // aynı sonuçla kullanır ve pencerenin açılışını hızlandırır
+        System.setProperty("sun.font.layout.ffm", "false");
         FlatLightLaf.setup();
 
         UIManager.put("defaultFont", FONT_BODY);
@@ -240,7 +264,6 @@ public final class Theme {
                 throw new IllegalStateException(path + " bulunamadı");
             }
             Font font = Font.createFont(Font.TRUETYPE_FONT, in);
-            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
             // Swing harf çifti aralıklarını (kerning) ve ligatürleri kendiliğinden uygulamaz;
             // Inter bunlarla tasarlandığı için açılmazsa harf aralıkları düzensiz ve eski görünür.
             // Buradan türeyen tüm yazı tipleri bu ayarı taşır.
@@ -268,6 +291,30 @@ public final class Theme {
         label.setForeground(TEXT_PRIMARY);
     }
 
+    /** Bildirimin başlığı (uygulamanın adı) */
+    public static void styleNotificationTitle(JLabel label) {
+        label.setFont(FONT_NOTIFICATION_TITLE);
+        label.setForeground(TEXT_PRIMARY);
+    }
+
+    /** Açıklamanın üstündeki kısa, öne çıkan satır (ör. bildirimde ne olduğu) */
+    public static void styleHeadline(JLabel label) {
+        label.setFont(FONT_NOTIFICATION_HEADLINE);
+        label.setForeground(TEXT_PRIMARY);
+    }
+
+    /** Dialogdaki soluk, tek satırlık yazı (ör. sorulan soru); {@link #styleMessage} ile aynı yazı */
+    public static void styleNotificationText(JLabel label) {
+        label.setFont(FONT_NOTIFICATION_TEXT);
+        label.setForeground(TEXT_SECONDARY);
+    }
+
+    /** Köşede duran küçük, soluk saat */
+    public static void styleTimestamp(JLabel label) {
+        label.setFont(FONT_NOTIFICATION_TIME);
+        label.setForeground(TEXT_SECONDARY);
+    }
+
     /** Sürüm, açıklama gibi soluk metin */
     public static void styleSecondary(JLabel label) {
         label.setFont(FONT_BODY);
@@ -292,6 +339,21 @@ public final class Theme {
         panel.setOpaque(false); // zemini RoundedShadowBorder yuvarlak olarak çizer
         panel.setBackground(SURFACE_BG);
         panel.setBorder(new RoundedBorder(CARD_ARC, CARD_SHADOW_SIZE, CARD_LINE, CARD_LINE));
+    }
+
+    /**
+     * Tamamı tek karttan oluşan çerçevesiz pencere (ör. bildirim). Köşeleri Windows 11 yuvarlar; pencere saydam
+     * yapılmaz, çünkü saydam pencerede yazılar ana penceredekinden ince ve soluk çizilir. Pencere oluşturulduktan
+     * (pack) sonra çağrılmalıdır.
+     */
+    public static void styleCardWindow(RootPaneContainer window) {
+        window.getContentPane().setBackground(SURFACE_BG);
+        if (FlatNativeWindowsLibrary.isLoaded() && FlatNativeWindowsLibrary.isDwmRoundedCornersSupported()) {
+            long handle = FlatNativeWindowsLibrary.getHWND((Window) window);
+            FlatNativeWindowsLibrary.dwmSetWindowCornerPreference(handle, FlatNativeWindowsLibrary.DWMWCP_ROUND);
+            FlatNativeWindowsLibrary.dwmSetWindowAttributeCOLORREF(handle,
+                    FlatNativeWindowsLibrary.DWMWA_BORDER_COLOR, CARD_LINE);
+        }
     }
 
     /**
@@ -366,6 +428,16 @@ public final class Theme {
         text.setForeground(TEXT_PRIMARY);
         text.setBorder(BorderFactory.createEmptyBorder());
         styleCardScroll(scrollPane);
+    }
+
+    /** Kartın üstünde düz yazı gibi duran, alt satıra geçen salt okunur, soluk açıklama */
+    public static void styleMessage(JTextArea text) {
+        text.setOpaque(false);
+        text.setFont(FONT_NOTIFICATION_TEXT);
+        text.setForeground(TEXT_SECONDARY);
+        // Sağdaki pay: ekran ölçeğinde (ör. %150) yazı biraz genişleyince satırın son harfi kesilmez
+        text.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
+        text.setFocusable(false);
     }
 
     /** Kart içindeki liste / metin alanının kaydırma çerçevesi: gri, yuvarlak, zemini kart rengi */
@@ -472,12 +544,63 @@ public final class Theme {
     }
 
     /**
-     * Uygulamanın standart butonu (Start, Reload, Logs, Copy, Close): FlatLaf butonu, açık gri zemin.
+     * Uygulamanın standart butonu (Logs, Copy, Close, Prev, Next): FlatLaf butonu, açık gri zemin.
      * Tüm butonlar buradan biçimlenir; görünüm tek yerden değişir.
      */
     public static void styleButton(AbstractButton button) {
         button.setBackground(NEUTRAL_BG);
         button.setCursor(HAND_CURSOR);
+        button.setFocusPainted(false); // basıldıktan sonra odak çerçevesi kalmaz
+    }
+
+    /** Kartın ana butonu: koyu, düz, köşeleri hafif yuvarlak */
+    public static void stylePrimaryButton(AbstractButton button) {
+        styleActionButton(button, FONT_ACTION, DARK_BG, DARK_FG, "lighten", "borderWidth: 0; focusWidth: 0");
+    }
+
+    /** Kartın ikincil butonu: beyaz, çerçeve yerine hafif gölgeli */
+    public static void styleSecondaryButton(AbstractButton button) {
+        styleActionButton(button, FONT_SMALL, SECONDARY_BG, SECONDARY_FG, "darken", "borderWidth: 1; focusWidth: 2; paintShadow: true; shadowWidth: 2"
+                + "; borderColor: " + hex(SEGMENT_SHADOW) + "; hoverBorderColor: " + hex(SEGMENT_SHADOW)
+                + "; shadowColor: " + hex(SECONDARY_SHADOW));
+    }
+
+    /** Kart butonlarının ortak biçimi; shade, üstüne gelince ve basınca zeminin açılacağını / koyulacağını belirler */
+    private static void styleActionButton(AbstractButton button, Font font, Color background, Color foreground,
+                                          String shade, String edge) {
+        String base = hex(background);
+        button.setFont(font);
+        button.setCursor(HAND_CURSOR);
+        button.setFocusPainted(false); // basıldıktan sonra odak çerçevesi kalmaz
+        button.putClientProperty("FlatLaf.style", "arc: 4; margin: 4,16,4,16; innerFocusWidth: 0; " + edge
+                + "; background: " + base + "; foreground: " + hex(foreground)
+                + "; hoverBackground: " + shade + "(" + base + ",5%); pressedBackground: " + shade + "(" + base + ",10%)"
+                + "; disabledBackground: " + base + "; disabledText: " + hex(foreground));
+    }
+
+    /** Bildirimin butonu: {@link #styleButton} ile aynı, bildirimin yazı tipiyle */
+    public static void styleNotificationButton(AbstractButton button) {
+        styleButton(button);
+        button.setFont(FONT_NOTIFICATION_BUTTON);
+        button.setForeground(TEXT_PRIMARY);
+    }
+
+    /** Butonu öne çıkarır: koyu zemin, açık yazı; üstüne gelince ve basınca biraz açılır */
+    public static void styleDarkButton(AbstractButton button) {
+        button.setBackground(DARK_BG);
+        button.setForeground(DARK_FG);
+        String dark = hex(DARK_BG);
+        button.putClientProperty("FlatLaf.style", "borderColor: " + dark + "; hoverBorderColor: " + dark
+                + "; hoverBackground: lighten(" + dark + ",8%); pressedBackground: lighten(" + dark + ",14%)");
+    }
+
+    /** Yalnız X simgesinden oluşan, çerçevesiz kapatma butonu */
+    public static void styleCloseButton(AbstractButton button) {
+        button.setIcon(new LineIcon(LineIcon.Shape.CLOSE, TEXT_SECONDARY, CLOSE_ICON_SIZE));
+        button.putClientProperty("JButton.buttonType", "toolBarButton");
+        button.putClientProperty("FlatLaf.style", "toolbar.margin: 2,2,2,2; toolbar.spacingInsets: 0,0,0,0"); // X kenara yaslanır
+        button.setCursor(HAND_CURSOR);
+        button.setFocusable(false); // pencere açılınca odak X'te değil, butonlarda başlar
     }
 
     /**

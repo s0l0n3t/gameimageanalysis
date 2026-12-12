@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 /**
  * Gönderim tablosunda Logs'a basılınca açılan pencere: kaydın REST API'ye gönderilen verisinin okunur hali ve
  * gönderim sonucu. Copy, gönderilen JSON'un kendisini kopyalar.
- * Uygulamanın kartlarıyla aynı görünür: başlık şeritli, yuvarlak köşeli kart; butonlar Start / Reload ile aynı.
+ * Uygulamanın kartlarıyla aynı görünür: başlık şeritli, yuvarlak köşeli kart; butonlar Logs ile aynı.
  * Pencere çerçevesizdir; Close ya da Esc ile kapanır.
  */
 public class PayloadDialog extends javax.swing.JDialog {

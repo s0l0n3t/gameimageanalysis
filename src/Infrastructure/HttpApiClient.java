@@ -17,7 +17,7 @@ import java.util.Map;
 public class HttpApiClient implements IApiClient {
 
     /**
-     * HTTP istemcisi; ilk gönderimde kurulur. Uygulama açılırken kurulmaz: ağ katmanı açılamazsa (ör. güvenlik yazılımı)
+     * HTTP istemcisi; ilk istekte kurulur ({@link #http()}). Uygulama açılırken kurulmaz: ağ katmanı açılamazsa (ör. güvenlik yazılımı)
      * uygulama yine açılır, yalnızca gönderimler Failed olur.
      */
     private HttpClient http;
@@ -25,6 +25,20 @@ public class HttpApiClient implements IApiClient {
     @Override
     public boolean isEnabled() {
         return !ApiConfig.URL.isBlank();
+    }
+
+    @Override
+    public boolean isReachable() {
+        if (!isEnabled()) {
+            return false;
+        }
+        try {
+            // HEAD: sunucuya veri göndermeden yalnızca yanıt verip vermediğine bakılır
+            exchange(request().method("HEAD", HttpRequest.BodyPublishers.noBody()).build());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override
@@ -36,17 +50,31 @@ public class HttpApiClient implements IApiClient {
 
     @Override
     public int send(String payload) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(ApiConfig.URL))
-                .timeout(ApiConfig.TIMEOUT)
+        return exchange(request()
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload));
+                .POST(HttpRequest.BodyPublishers.ofString(payload)).build());
+    }
+
+    /** Adresi, zaman aşımı ve (varsa) anahtarı hazır istek */
+    private static HttpRequest.Builder request() {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(ApiConfig.URL)).timeout(ApiConfig.TIMEOUT);
         if (!ApiConfig.TOKEN.isBlank()) {
             request.header("Authorization", "Bearer " + ApiConfig.TOKEN);
         }
+        return request;
+    }
+
+    /** İsteği gönderir, yanıtın durum kodunu döndürür */
+    private int exchange(HttpRequest request) throws Exception {
+        return http().send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    /** İlk kullanımda kurulan istemci; gönderim ve bağlantı denetimi farklı thread'lerden çağırabilir */
+    private synchronized HttpClient http() {
         if (http == null) {
             http = HttpClient.newBuilder().connectTimeout(ApiConfig.TIMEOUT).build();
         }
-        return http.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        return http;
     }
 
     /** Değeri JSON olarak yazar: harita, sayı, true/false, null ve metin */

@@ -58,8 +58,18 @@ public class CaptureGameWindow {
         return new Robot().createScreenCapture(toRobotCoordinates(clientOnScreen()));
     }
 
+    /** Oyunu öne getirir; simge durumundaysa geri açar */
+    public void focus() throws InterruptedException {
+        focusedWindow();
+    }
+
     /** Oyunu öne getirir ve çizim alanının ekrandaki yerini döndürür */
     private static Rectangle clientOnScreen() throws Exception {
+        return getClientArea(focusedWindow());
+    }
+
+    /** Oyun penceresini bulur ve öne getirir */
+    private static WinDef.HWND focusedWindow() throws InterruptedException {
         WinDef.HWND hwnd = findWindow(GAME_WINDOW_TITLE);
         if (hwnd == null) {
             throw new GameException(ErrorType.GAME_WINDOW_NOT_FOUND, GAME_WINDOW_TITLE + " penceresi bulunamadı");
@@ -67,7 +77,7 @@ public class CaptureGameWindow {
 
         bringToFront(hwnd);
 
-        return getClientArea(hwnd);
+        return hwnd;
     }
 
     /**

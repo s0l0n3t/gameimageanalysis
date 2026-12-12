@@ -43,6 +43,11 @@ public class AppLogger implements IAppLogger {
         this.logger = LoggerFactory.getLogger(source);
     }
 
+    /** Log kütüphanesini ve ayarını (logback.xml) önceden yükler; yüklenmezse ilk kullanımda yüklenir */
+    public static void prepare() {
+        LoggerFactory.getILoggerFactory();
+    }
+
     /** Bundan sonraki tüm loglar (her sınıftan) bu karakterin log dosyasına yazılır */
     public static void useCharacter(String nickname) {
         characterLogFile = StorageConfig.logFile(nickname);

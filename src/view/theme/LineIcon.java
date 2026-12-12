@@ -92,6 +92,14 @@ public class LineIcon implements Icon {
                 g.draw(new Line2D.Float(10.3f, 5.7f, 5.7f, 10.3f));
             }
         },
+        /** Çarpı (kapatma) */
+        CLOSE {
+            @Override
+            void draw(Graphics2D g) {
+                g.draw(new Line2D.Float(3, 3, 13, 13));
+                g.draw(new Line2D.Float(13, 3, 3, 13));
+            }
+        },
         /** Kutu (drop kaydı) */
         BOX {
             @Override

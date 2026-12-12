@@ -11,6 +11,12 @@ public interface IApiClient {
     /** Gönderim açık mı (adres ayarlanmış mı) */
     boolean isEnabled();
 
+    /**
+     * Sunucuyla iletişim kurulabiliyor mu. Sunucunun verdiği her yanıt iletişim sayılır; gönderim kapalıysa false döner.
+     * Bekleme içerdiği için arka planda çağrılmalıdır.
+     */
+    boolean isReachable();
+
     /** Kaydın alanlarını gönderileceği biçime (ör. JSON) çevirir; tabloda da bu metin gösterilir */
     String format(Map<String, Object> fields);
 
