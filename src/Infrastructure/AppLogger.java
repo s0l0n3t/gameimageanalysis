@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Karakter belirlendikten sonra ({@link #useCharacter}) tüm loglar o karakterin log dosyasına yazılır
  * ({@link StorageConfig#logFile}); öncesinde genel log dosyasına. Dosya seçimi resources/logback.xml'dedir.
  * <p>
- * Yayıncı verilmişse ({@link #publishTo}) her log satırı ve hata kaydı REST API'ye de gönderilir.
+ * Yayıncı verilmişse ({@link #publishTo}) her hata kaydı REST API'ye de gönderilir; olağan satırlar yalnızca dosyaya yazılır.
  */
 public class AppLogger implements IAppLogger {
 
@@ -30,7 +30,7 @@ public class AppLogger implements IAppLogger {
     private static volatile String characterLogFile;
     /** Logların ait olduğu karakter; henüz belirlenmediyse null */
     private static volatile String character;
-    /** Logların REST API'ye gönderildiği yayıncı; verilmediyse gönderilmez */
+    /** Hataların REST API'ye gönderildiği yayıncı; verilmediyse gönderilmez */
     private static volatile ApiPublisher publisher;
 
     //ERROR SPECIFYING
@@ -54,7 +54,7 @@ public class AppLogger implements IAppLogger {
         character = nickname;
     }
 
-    /** Bundan sonraki tüm loglar (her sınıftan) bu yayıncıyla REST API'ye de gönderilir */
+    /** Bundan sonraki tüm hatalar (her sınıftan) bu yayıncıyla REST API'ye de gönderilir */
     public static void publishTo(ApiPublisher apiPublisher) {
         publisher = apiPublisher;
     }
@@ -64,7 +64,6 @@ public class AppLogger implements IAppLogger {
         try (MDC.MDCCloseable file = selectFile()) {
             logger.info(message);
         }
-        publish(ApiRecord.info(character, message));
     }
 
     @Override

@@ -1,5 +1,7 @@
 package core;
 
+import model.ApiResponse;
+
 import java.util.Map;
 
 /**
@@ -8,11 +10,11 @@ import java.util.Map;
  */
 public interface IApiClient {
 
-    /** Gönderim açık mı (adres ayarlanmış mı) */
+    /** Gönderim açık mı (istemci kimliği ve anahtarı ayarlanmış mı) */
     boolean isEnabled();
 
     /**
-     * Sunucuyla iletişim kurulabiliyor mu. Sunucunun verdiği her yanıt iletişim sayılır; gönderim kapalıysa false döner.
+     * Sunucuyla iletişim kurulabiliyor mu. Gönderim kapalıysa false döner.
      * Bekleme içerdiği için arka planda çağrılmalıdır.
      */
     boolean isReachable();
@@ -21,10 +23,12 @@ public interface IApiClient {
     String format(Map<String, Object> fields);
 
     /**
-     * Veriyi gönderir. Bekleme içerdiği için arka planda çağrılmalıdır.
+     * Veriyi gönderir; gerekirse önce oturum açar ya da yeniler. Bekleme içerdiği için arka planda,
+     * aynı anda tek thread'den çağrılmalıdır.
      *
-     * @return sunucunun HTTP durum kodu
+     * @param idempotencyKey kaydın tekil anahtarı; aynı kayıt yeniden gönderilirken değişmemelidir
+     * @return sunucunun yanıtı
      * @throws Exception bağlantı kurulamazsa ya da zaman aşımında
      */
-    int send(String payload) throws Exception;
+    ApiResponse send(String idempotencyKey, String payload) throws Exception;
 }

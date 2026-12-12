@@ -7,8 +7,10 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.datatransfer.StringSelection;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Gönderim tablosunda Logs'a basılınca açılan pencere: kaydın REST API'ye gönderilen verisinin okunur hali ve
@@ -52,27 +54,27 @@ public class PayloadDialog extends javax.swing.JDialog {
     }
 
     /**
-     * Gönderilen verinin okunur hali: her alan bir satırda "Başlık: değer"; kategori adıyla, coin binlik ayraçlı,
-     * drop'lar "MS 1, BUS 3" şeklinde yazılır. Yeni alanlar kendiliğinden listelenir.
+     * Gönderilen verinin okunur hali: her alan bir satırda "Başlık: değer"; türe özgü alanlar (payload) ortak alanların
+     * altına yazılır, sayılar binlik ayraçlı, drop'lar "MS 1, BUS 3" şeklinde. Yeni alanlar kendiliğinden listelenir.
      */
     private static String describe(ApiRecord record) {
         return record.getFields().entrySet().stream()
-                .map(field -> label(field.getKey()) + ": " + value(record, field.getKey(), field.getValue()))
+                .flatMap(field -> "payload".equals(field.getKey())
+                        ? ((Map<?, ?>) field.getValue()).entrySet().stream() : Stream.of(field))
+                .map(field -> label(String.valueOf(field.getKey())) + ": " + value(field.getKey(), field.getValue()))
                 .collect(Collectors.joining("\n"));
     }
 
-    /** Alan adından satır başlığı: "character" → "Character" */
+    /** Alan adından satır başlığı: "inventoryTotal" → "Inventory total" */
     private static String label(String key) {
-        return Character.toUpperCase(key.charAt(0)) + key.substring(1);
+        return Character.toUpperCase(key.charAt(0))
+                + key.substring(1).replaceAll("([A-Z])", " $1").toLowerCase(Locale.ROOT);
     }
 
     /** Alanın okunur değeri */
-    private static String value(ApiRecord record, String key, Object value) {
+    private static String value(Object key, Object value) {
         if (value == null) {
             return "-";
-        }
-        if ("category".equals(key)) {
-            return record.getCategory().getDisplayName();
         }
         if (value instanceof Map<?, ?> map) {
             return map.isEmpty() ? "-" : map.entrySet().stream()

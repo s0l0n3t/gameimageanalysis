@@ -12,6 +12,9 @@ import java.awt.*;
  */
 public class ConfirmDialog extends javax.swing.JDialog {
 
+    /** Yanıt bekleyen soru; yoksa null */
+    private static ConfirmDialog current;
+
     /** Proceed'e basıldı mı */
     private boolean confirmed;
 
@@ -33,7 +36,8 @@ public class ConfirmDialog extends javax.swing.JDialog {
     }
 
     /**
-     * Soruyu gösterir ve yanıtı bekler; arayüz thread'inde çağrılmalıdır.
+     * Soruyu gösterir ve yanıtı bekler; arayüz thread'inde çağrılmalıdır. Aynı anda tek soru durur: yanıt bekleyen
+     * varken (gizli simgelerdeki menü o sırada da çalışır) yenisi açılmaz, açık olan öne gelir.
      *
      * @param owner       pencerenin üstünde açılacağı ana pencere
      * @param message     ne olduğu, kısa
@@ -42,8 +46,14 @@ public class ConfirmDialog extends javax.swing.JDialog {
      * @return Proceed'e basıldıysa true
      */
     public static boolean ask(Frame owner, String message, String question, String translation) {
+        if (current != null) {
+            current.toFront();
+            return false;
+        }
         ConfirmDialog dialog = new ConfirmDialog(owner, message, question, translation);
+        current = dialog;
         dialog.setVisible(true);
+        current = null;
         return dialog.confirmed;
     }
 

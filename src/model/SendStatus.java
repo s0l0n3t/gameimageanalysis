@@ -3,13 +3,13 @@ package model;
 /** Bir kaydın REST API'ye gönderim durumu; gönderim tablosunun Status sütununda görünür */
 public enum SendStatus {
 
-    /** Sırada, henüz gönderilmedi */
+    /** Sırada ya da yeniden deneniyor */
     PENDING("Pending"),
     /** Gönderildi, sunucu 2xx döndü */
     SENT("Sent"),
-    /** Gönderilemedi: bağlantı hatası ya da sunucu 2xx dışında bir kod döndü */
+    /** Gönderilemedi: sunucu kaydı reddetti ya da yeniden denemeler de sonuç vermedi */
     FAILED("Failed"),
-    /** API adresi ayarlanmadığı için gönderilmedi (config.ApiConfig); veri yine görüntülenebilir */
+    /** API kimliği ayarlanmadığı için gönderilmedi (config.ApiConfig); veri yine görüntülenebilir */
     OFF("Off");
 
     private final String displayName;

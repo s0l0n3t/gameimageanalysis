@@ -102,7 +102,7 @@ public class DropTracker {
                 Drop drop = new Drop(type, total - last, now);
                 repository.addDrop(character, day, drop);
                 drops.add(drop);
-                publisher.publish(ApiRecord.drop(character, drop));
+                publisher.publish(ApiRecord.drop(character, drop, total));
                 logger.info("Drop: " + type + " +" + (total - last) + " (envanterde " + total + ")");
             }
         }

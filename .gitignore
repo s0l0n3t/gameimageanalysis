@@ -41,3 +41,8 @@ logs/
 
 ### Uygulama veritabanı ###
 data/
+
+### Gizli ayarlar (API kimliği ve anahtarı: data/api.properties) ###
+api.properties
+.env
+.env.*

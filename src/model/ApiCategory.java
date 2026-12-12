@@ -1,7 +1,7 @@
 package model;
 
 /**
- * REST API'ye gönderilen kaydın türü; gönderim tablosunda ve gönderilen veride ({@code category}) görünür.
+ * Gönderim tablosunda görünen kayıt türü; tablodaki renk ve simge buradan gelir, API'ye gönderilmez.
  * Yeni bir kayıt türü için buraya bir satır ve {@link ApiRecord}'a bir üretici metot eklemek yeterlidir.
  */
 public enum ApiCategory {
@@ -12,7 +12,7 @@ public enum ApiCategory {
     ERROR("Error"),
     /** WARNING ciddiyetindeki hata kaydı (ör. envanter kapalı, Genie çalışmıyor) */
     WARNING("Warning"),
-    /** Olağan log satırı (ör. kontrol başladı / durdu) */
+    /** Kontrol başladı / durdu */
     INFO("Info"),
     /** Günün toplamı: coin ve droplar */
     DAILY("Daily");

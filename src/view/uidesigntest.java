@@ -31,6 +31,7 @@ import model.ApiCategory;
 import model.ApiRecord;
 import model.DailyEarnings;
 import model.SendStatus;
+import model.StopReason;
 import model.Drop;
 import model.ErrorLog;
 import model.ErrorSeverity;
@@ -84,9 +85,9 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private final IApiClient apiClient = new HttpApiClient();
     /**
      * Kayıtları REST API'ye gönderir (adres config.ApiConfig'te) ve son gönderilenleri gönderim tablosu için tutar.
-     * Log satırları ve hatalar AppLogger'dan, droplar DropTracker'dan, günlük özet döngü durunca buradan gelir.
+     * Hatalar AppLogger'dan, droplar DropTracker'dan, başlama, durma ve günlük özet buradan gelir.
      */
-    private final ApiPublisher apiPublisher = new ApiPublisher(apiClient, ApiConfig.HISTORY_LIMIT);
+    private final ApiPublisher apiPublisher = new ApiPublisher(apiClient, ApiConfig.HISTORY_LIMIT, ApiConfig.RETRY_DELAYS);
     private final DropTracker dropTracker = new DropTracker(DROPS, earnings, new AppLogger(DropTracker.class), apiPublisher);
     /** Gönderim tablosunun içeriği: kayıtların gösterilen sayfası */
     private final ApiRecordTableModel apiModel = new ApiRecordTableModel();
@@ -116,6 +117,11 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private static final String MODULE_QUESTION = "Do you still want to proceed?";
     private static final String MODULE_TRANSLATION =
             "Uzak sunucu ile iletişim kurulamadı. Gene de başlatmak istiyor musunuz?";
+    /** Kontrol sürerken uygulama kapatılınca sorulan soru ve üstüne gelince görünen Türkçesi */
+    private static final String EXIT_MESSAGE = "The service is still running.";
+    private static final String EXIT_QUESTION = "Do you still want to exit?";
+    private static final String EXIT_TRANSLATION =
+            "Servis hâlâ çalışıyor. Gene de çıkmak istiyor musunuz?";
     /** Sayacın önündeki yazı */
     private static final String RECORDING_TEXT = "recording for ";
     /** Döngü bir hatayla durunca (Stopped) sayacın önündeki yazı */
@@ -250,7 +256,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         setIconImages(Theme.appIcons()); // pencere ve görev çubuğu simgesi
 
         dailyChartPanel.add(dailyChart);
-        AppLogger.publishTo(apiPublisher); // bundan sonraki log satırları ve hatalar REST API'ye de gider
+        AppLogger.publishTo(apiPublisher); // bundan sonraki hatalar REST API'ye de gider
         apiPublisher.onChange(() -> SwingUtilities.invokeLater(this::showApiRecords));
         // Tablo başlığı formun bileşeni değil (tablo kendisi oluşturur); sıralama olayları burada bağlanır
         apiTable.getTableHeader().addMouseListener(new java.awt.event.MouseAdapter() {
@@ -320,6 +326,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         showRecordingTime();
         recordingTimer.start();
         logger.info("Kontrol başladı (her " + CHECK_INTERVAL_MS / 1000 + " saniyede bir)");
+        apiPublisher.publish(ApiRecord.started(null, CHECK_INTERVAL_MS / 1000)); // karakter ilk turda okunur
         setRunning(true);
         analyzeInventory();
         checkTimer.start();
@@ -337,7 +344,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     }
 
     /** Kullanıcı Stop ya da Reload'a bastı: döngü sürüyorsa durdurur ve durduğunu bildirir */
-    private void stopByUser(String reason) {
+    private void stopByUser(StopReason reason) {
         boolean running = checkTimer.isRunning();
         stopChecking(reason);
         if (running) {
@@ -349,13 +356,15 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
      * Tekrarlanan kontrolü durdurur, süren kontrolün sonucunu yok sayar; buton Start olur.
      * Döngü çalışıyorduysa durma nedeni loglanır.
      *
-     * @param reason durma nedeni (ör. "Stop'a basıldı", "envanter kapalı")
+     * @param reason durma nedeni; loga ve REST API'ye yazılır
      */
-    private void stopChecking(String reason) {
+    private void stopChecking(StopReason reason) {
         if (checkTimer.isRunning()) {
-            logger.info("Kontrol durdu: " + reason);
+            logger.info("Kontrol durdu: " + reason.getText());
+            boolean known = NicknameReader.isComplete(nickname);
+            apiPublisher.publish(ApiRecord.stopped(known ? nickname : null, reason));
             DailyEarnings today = daily;
-            if (today != null && NicknameReader.isComplete(nickname)) { // günün toplamı REST API'ye gider
+            if (today != null && known) { // günün toplamı REST API'ye gider
                 apiPublisher.publish(ApiRecord.daily(nickname, day, today.getCoin(), today.getDrops(),
                         dropsText(today.getDrops())));
             }
@@ -387,7 +396,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
             /** Envanterdeki para; yalnızca envanter açıkken okunur */
             private long gold;
             /** Tur bir uyarıyla durduysa (null döndüyse) durma nedeni; log satırına yazılır */
-            private String stopReason;
+            private StopReason stopReason;
             /** Karakter nicki; döngüde henüz okunmadıysa bu turda sol üstteki panelden okunur */
             private String name = nickname;
 
@@ -400,11 +409,11 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                     }
                 }
                 if (!panelGuard.requireOpen(GamePanel.INVENTORY)) {
-                    stopReason = "envanter kapalı";
+                    stopReason = StopReason.PANEL_CLOSED;
                     return null; // uyarı panelGuard tarafından verildi
                 }
                 if (!genieGuard.requireActive()) {
-                    stopReason = "Genie çalışmıyor";
+                    stopReason = StopReason.GENIE_NOT_ACTIVE;
                     return null; // uyarı genieGuard tarafından verildi
                 }
                 gold = goldReader.read();
@@ -440,7 +449,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                     logger.error(cause); // hata kodu ve log seviyesi hatanın türünden gelir
                     showStopped("An error occurred, service stopped", cause.getMessage());
-                    stopChecking("hata"); // hata her turda tekrar açılmasın
+                    stopChecking(StopReason.ERROR); // hata her turda tekrar açılmasın
                     JOptionPane.showMessageDialog(uidesigntest.this, cause.getMessage(),
                             "Capture error", JOptionPane.ERROR_MESSAGE);
                 }
@@ -1024,8 +1033,13 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         periodDropsLbl = new javax.swing.JLabel();
         periodChartPanel = new javax.swing.JPanel();
 
-        setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE);
         setPreferredSize(new java.awt.Dimension(1010, 700));
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            public void windowClosing(java.awt.event.WindowEvent evt) {
+                formWindowClosing(evt);
+            }
+        });
 
         jPanel1.setPreferredSize(new java.awt.Dimension(1000, 50));
 
@@ -1376,10 +1390,17 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         pack();
     }// </editor-fold>//GEN-END:initComponents
 
+    private void formWindowClosing(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowClosing
+        // Gizli simgelerdeki Exit de buraya gelir
+        if (!checkTimer.isRunning() || ConfirmDialog.ask(this, EXIT_MESSAGE, EXIT_QUESTION, EXIT_TRANSLATION)) {
+            System.exit(0);
+        }
+    }//GEN-LAST:event_formWindowClosing
+
     private void startBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_startBtnActionPerformed
         notifier.clear();
         if (checkTimer.isRunning()) {
-            stopByUser("Stop'a basıldı");
+            stopByUser(StopReason.STOP_BUTTON);
         } else {
             requestStart();
         }
@@ -1387,7 +1408,7 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
 
     private void reloadBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_reloadBtnActionPerformed
         notifier.clear();
-        stopByUser("Reload'a basıldı");
+        stopByUser(StopReason.RELOAD_BUTTON);
         resetCard();
         elapsed = EMPTY_VALUE;
         recordingLbl.setText(RECORDING_TEXT + elapsed);

@@ -1,0 +1,509 @@
+{
+  "description": "Game Image Analysis'in REST API'ye gönderdiği bütün istekler; değerler örnektir.",
+  "baseUrl": "https://api.halkarzbilgi.com",
+  "notes": [
+    "CLIENT_ID ve CLIENT_SECRET data/api.properties dosyasından okunur; dosya yoksa hiçbir istek gönderilmez.",
+    "Geçici hatalarda (bağlantı, 429, 5xx) kayıt aynı Idempotency-Key ile 2, 5 ve 15 saniye sonra yeniden denenir; Retry-After gelirse o kadar beklenir.",
+    "Diğer 4xx yanıtlarda kayıt yeniden denenmez, Failed olur.",
+    "character, nick okunana kadar null'dur. alert ayrıntısı en fazla 1500 karakterdir."
+  ],
+  "requests": [
+    {
+      "name": "CONNECTION_CHECK",
+      "method": "HEAD",
+      "path": "/health",
+      "when": "Uygulama açılınca ve Start'a her basılınca; 200 dönerse bağlantı var sayılır",
+      "headers": {},
+      "body": null
+    },
+    {
+      "name": "LOGIN",
+      "method": "POST",
+      "path": "/auth/token",
+      "when": "Oturum yokken ilk gönderimden önce; oturum yenilenemezse yeniden",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "clientId": "<CLIENT_ID>",
+        "clientSecret": "<CLIENT_SECRET>"
+      }
+    },
+    {
+      "name": "REFRESH",
+      "method": "POST",
+      "path": "/auth/refresh",
+      "when": "Gönderim 401 TOKEN_EXPIRED dönünce; ardından kayıt aynı Idempotency-Key ile yeniden gönderilir",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "refreshToken": "<refreshToken>"
+      }
+    },
+    {
+      "name": "SERVICE_STARTED",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Start'a basılıp kontrol başlayınca",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "service_started",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": null,
+          "payload": {
+            "intervalSeconds": 30
+          }
+        }
+      ]
+    },
+    {
+      "name": "SERVICE_STOPPED",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Kontrol durunca. Kontrol sürerken uygulama kapatılırsa gönderilmez",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "service_stopped",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "reason": "STOP_BUTTON"
+          }
+        },
+        {
+          "type": "service_stopped",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "reason": "RELOAD_BUTTON"
+          }
+        },
+        {
+          "type": "service_stopped",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "reason": "PANEL_CLOSED"
+          }
+        },
+        {
+          "type": "service_stopped",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "reason": "GENIE_NOT_ACTIVE"
+          }
+        },
+        {
+          "type": "service_stopped",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "reason": "ERROR"
+          }
+        }
+      ]
+    },
+    {
+      "name": "DROP",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "İki kontrol arasında izlenen eşyanın (MS, BUS) envanterdeki toplamı artınca; count artış kadardır; inventoryTotal yeni toplamdır",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "drop",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "item": "MS",
+            "count": 2,
+            "inventoryTotal": 7
+          }
+        },
+        {
+          "type": "drop",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "item": "BUS",
+            "count": 2,
+            "inventoryTotal": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "DAILY",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Kontrol durunca, SERVICE_STOPPED'ın ardından; nick ve günün kazancı okunmuşsa. Günün o ana kadarki toplamıdır",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "daily_summary",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "coin": 1234567,
+            "drops": {
+              "BUS": 2,
+              "MS": 1
+            }
+          }
+        },
+        {
+          "type": "daily_summary",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "coin": 0,
+            "drops": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "GAME_WINDOW_NOT_FOUND",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Oyun penceresi yokken kontrol yapılınca ya da bildirimdeki Open'a basılınca",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": null,
+          "payload": {
+            "severity": "WARNING",
+            "code": 101,
+            "title": "Oyun penceresi bulunamadı",
+            "detail": "Knight Online Client window not found"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GAME_WINDOW_NOT_RESTORED",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Simge durumundaki oyun penceresi açılamayınca",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": null,
+          "payload": {
+            "severity": "WARNING",
+            "code": 102,
+            "title": "Oyun penceresi simge durumundan açılamadı",
+            "detail": "The game window could not be restored; open it from the taskbar and try again"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GAME_WINDOW_ACCESS_DENIED",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Oyun yönetici olarak çalıştığı için pencere açılamayınca",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": null,
+          "payload": {
+            "severity": "ERROR",
+            "code": 103,
+            "title": "Oyun penceresine erişim reddedildi",
+            "detail": "The game runs as administrator, so it cannot be restored; open it from the taskbar or run this app as administrator too"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GAME_WINDOW_NOT_FOCUSED",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Oyun penceresi öne getirilemeyince",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": null,
+          "payload": {
+            "severity": "WARNING",
+            "code": 104,
+            "title": "Oyun penceresi öne getirilemedi",
+            "detail": "The game window could not be focused; click the game once and try again"
+          }
+        }
+      ]
+    },
+    {
+      "name": "REGION_OUT_OF_SCREEN",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Okunacak bölge oyun ekranına sığmayınca (çözünürlük küçük)",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 105,
+            "title": "Bölge oyun ekranına sığmıyor",
+            "detail": "INVENTORY region does not fit the game screen (300x300)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "RESOURCE_NOT_FOUND",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Uygulamanın bir görüntü dosyası bulunamayınca",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 201,
+            "title": "Kaynak dosyası bulunamadı",
+            "detail": "/panels/INVENTORY.png not found"
+          }
+        }
+      ]
+    },
+    {
+      "name": "RESOURCE_UNREADABLE",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Uygulamanın bir görüntü dosyası okunamayınca",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 202,
+            "title": "Kaynak dosyası okunamadı",
+            "detail": "/panels/INVENTORY.png could not be read"
+          }
+        }
+      ]
+    },
+    {
+      "name": "PANEL_CLOSED",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Envanter kapalıyken; kontrol durur",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 301,
+            "title": "Oyun paneli kapalı",
+            "detail": "INVENTORY kapalı; oyunda 'I' tuşuyla açılmalı"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GENIE_NOT_ACTIVE",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Genie durmuşsa ya da düğmesi ekranda bulunamazsa; kontrol durur",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 302,
+            "title": "Genie çalışmıyor",
+            "detail": "Genie durmuş; oyunda Knight Genie panelinden başlatılmalı"
+          }
+        },
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 302,
+            "title": "Genie çalışmıyor",
+            "detail": "Genie düğmesi ekranda bulunamadı; Knight Genie paneli açık ve görünür olmalı"
+          }
+        }
+      ]
+    },
+    {
+      "name": "INVENTORY_TROUBLE",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Envanterde sınıra inmiş eşya ya da az boş slot varsa; sorun listesi değişince bir kez. Eşya adı ve kalan adet",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "WARNING",
+            "code": 303,
+            "title": "Envanterde sorun var",
+            "detail": "GENIE 1, GENIE HAMMER 3, WOLF 30, SPACE 2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "DATABASE_ERROR",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Karakterin veritabanına yazılamayınca; ayrıntının sonu SQLite'tan gelir",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 401,
+            "title": "Veritabanına yazılamadı",
+            "detail": "data\\NICK\\nick.db could not be written: [SQLITE_BUSY] The database file is locked (database is locked)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "DATABASE_READ_ERROR",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Karakterin veritabanı okunamayınca; ayrıntının sonu SQLite'tan gelir",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 402,
+            "title": "Veritabanı okunamadı",
+            "detail": "data\\NICK\\nick.db could not be read: [SQLITE_BUSY] The database file is locked (database is locked)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "UNEXPECTED",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Türü tanımlanmamış bir hata oluşunca; detail hatanın kendisidir",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": "NICK",
+          "payload": {
+            "severity": "ERROR",
+            "code": 900,
+            "title": "Beklenmeyen hata",
+            "detail": "java.lang.IllegalStateException: ..."
+          }
+        }
+      ]
+    }
+  ]
+}

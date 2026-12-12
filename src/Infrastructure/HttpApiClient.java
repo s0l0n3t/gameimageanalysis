@@ -2,6 +2,7 @@ package Infrastructure;
 
 import config.ApiConfig;
 import core.IApiClient;
+import model.ApiResponse;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -9,10 +10,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * {@link IApiClient}'ın HTTP uygulaması: her kayıt {@link ApiConfig#URL}'ye JSON gövdeli bir POST isteğiyle gider.
- * Anahtar ayarlanmışsa "Authorization: Bearer" başlığı eklenir.
+ * {@link IApiClient}'ın HTTP uygulaması: her kayıt {@link ApiConfig#MESSAGES_PATH}'e JSON gövdeli bir POST isteğiyle gider.
+ * Oturumu {@link ApiSession} tutar; ilk gönderimde açılır, sunucu reddederse yenilenip kayıt bir kez daha gönderilir.
  */
 public class HttpApiClient implements IApiClient {
 
@@ -21,10 +24,11 @@ public class HttpApiClient implements IApiClient {
      * uygulama yine açılır, yalnızca gönderimler Failed olur.
      */
     private HttpClient http;
+    private final ApiSession session = new ApiSession(this);
 
     @Override
     public boolean isEnabled() {
-        return !ApiConfig.URL.isBlank();
+        return !ApiConfig.CLIENT_ID.isEmpty() && !ApiConfig.CLIENT_SECRET.isEmpty();
     }
 
     @Override
@@ -33,9 +37,10 @@ public class HttpApiClient implements IApiClient {
             return false;
         }
         try {
-            // HEAD: sunucuya veri göndermeden yalnızca yanıt verip vermediğine bakılır
-            exchange(request().method("HEAD", HttpRequest.BodyPublishers.noBody()).build());
-            return true;
+            // HEAD: sunucuya veri göndermeden yalnızca çalışıp çalışmadığına bakılır
+            HttpRequest request = request(ApiConfig.HEALTH_PATH).timeout(ApiConfig.HEALTH_TIMEOUT)
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
+            return http().send(request, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
         } catch (Exception e) {
             return false;
         }
@@ -49,30 +54,64 @@ public class HttpApiClient implements IApiClient {
     }
 
     @Override
-    public int send(String payload) throws Exception {
-        return exchange(request()
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload)).build());
-    }
-
-    /** Adresi, zaman aşımı ve (varsa) anahtarı hazır istek */
-    private static HttpRequest.Builder request() {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(ApiConfig.URL)).timeout(ApiConfig.TIMEOUT);
-        if (!ApiConfig.TOKEN.isBlank()) {
-            request.header("Authorization", "Bearer " + ApiConfig.TOKEN);
+    public ApiResponse send(String idempotencyKey, String payload) throws Exception {
+        if (!session.isOpen()) {
+            HttpResponse<String> login = session.login();
+            if (!session.isOpen()) {
+                return toResponse(login);
+            }
         }
-        return request;
+        HttpResponse<String> response = postMessage(idempotencyKey, payload);
+        if (response.statusCode() == 401) {
+            HttpResponse<String> renewal = session.renew(textField(response.body(), "code"));
+            if (renewal.statusCode() != 200) {
+                return toResponse(renewal);
+            }
+            response = postMessage(idempotencyKey, payload);
+        }
+        return toResponse(response);
     }
 
-    /** İsteği gönderir, yanıtın durum kodunu döndürür */
-    private int exchange(HttpRequest request) throws Exception {
-        return http().send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    private HttpResponse<String> postMessage(String idempotencyKey, String payload) throws Exception {
+        return post(ApiConfig.MESSAGES_PATH, payload,
+                "Authorization", "Bearer " + session.accessToken(), "Idempotency-Key", idempotencyKey);
+    }
+
+    /**
+     * JSON gövdeli POST isteği gönderir.
+     *
+     * @param headers ek başlıklar: ad, değer, ad, değer...
+     */
+    HttpResponse<String> post(String path, String json, String... headers) throws Exception {
+        HttpRequest.Builder request = request(path).timeout(ApiConfig.TIMEOUT)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json));
+        for (int i = 0; i < headers.length; i += 2) {
+            request.header(headers[i], headers[i + 1]);
+        }
+        return http().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create(ApiConfig.URL + path));
+    }
+
+    private static ApiResponse toResponse(HttpResponse<String> response) {
+        long retryAfter = response.headers().firstValue("Retry-After")
+                .filter(value -> value.matches("\\d{1,9}")).map(Long::parseLong).orElse(0L);
+        return new ApiResponse(response.statusCode(), textField(response.body(), "code"), retryAfter);
+    }
+
+    /** Yanıttaki metin alanının değeri; alan yoksa null. Okunan alanlar (token, hata kodu) kaçış işareti içermez */
+    static String textField(String json, String name) {
+        Matcher field = Pattern.compile("\"" + name + "\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
+        return field.find() ? field.group(1) : null;
     }
 
     /** İlk kullanımda kurulan istemci; gönderim ve bağlantı denetimi farklı thread'lerden çağırabilir */
     private synchronized HttpClient http() {
         if (http == null) {
-            http = HttpClient.newBuilder().connectTimeout(ApiConfig.TIMEOUT).build();
+            http = HttpClient.newBuilder().connectTimeout(ApiConfig.HEALTH_TIMEOUT).build();
         }
         return http;
     }
