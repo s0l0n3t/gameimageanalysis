@@ -18,14 +18,17 @@ import core.IGenieWarning;
 import core.IApiClient;
 import core.IAppLogger;
 import core.IEarningsRepository;
+import core.IHotkeyListener;
 import core.INotifier;
 import Infrastructure.AppLogger;
 import Infrastructure.HttpApiClient;
 import Infrastructure.SqliteEarningsRepository;
+import Infrastructure.WindowsHotkeyListener;
 import core.ApiPublisher;
 import core.SlotCountReader;
 import core.InventoryAnalyzer;
 import config.ApiConfig;
+import config.HotkeyConfig;
 import config.TroubleConfig;
 import model.ApiCategory;
 import model.ApiRecord;
@@ -77,6 +80,8 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
     private final IAppLogger logger = new AppLogger(uidesigntest.class);
     /** Döngünün başlayıp durduğunu, onu durduran hataları ve envanter sorunlarını ekranın sağ altında bildirir; Open oyunu öne getirir */
     private final INotifier notifier = new NotificationPresenter(this::openGame);
+    /** Kısayol tuşlarını hangi program öndeyse ondan bağımsız dinler (tuşlar config.HotkeyConfig'te) */
+    private final IHotkeyListener hotkeys = new WindowsHotkeyListener(new AppLogger(WindowsHotkeyListener.class));
     /** Pencere küçültülünce gizli simgelere indirir; simge kontrolün durumunu, üstüne gelince {@link #summary} özetini gösterir */
     private final AppTray tray = new AppTray(this, this::summary, () -> this.startBtn.doClick());
     /** Döngüde düşen eşyaları ve kazanılan coini tutar (her Start'ta sıfırlanır); günlük kazancı karakterin veritabanına yazar */
@@ -277,6 +282,14 @@ public class uidesigntest extends javax.swing.JFrame implements IPanelWarning, I
         showDaily(); // karakter ilk turda okunur; o zamana kadar günlük ve haftalık / aylık kart boştur
         showPeriod();
         checkModule(active -> { }); // rozet açılışta gerçek durumu göstersin
+        hotkeys.listen(Map.of(HotkeyConfig.START, () -> SwingUtilities.invokeLater(this::startByHotkey)));
+    }
+
+    /** Başlatma kısayolu: kontrol duruyorsa Start'a basılmış gibi başlatır, sürüyorsa bir şey yapmaz */
+    private void startByHotkey() {
+        if (!checkTimer.isRunning()) {
+            startBtn.doClick();
+        }
     }
 
     /**

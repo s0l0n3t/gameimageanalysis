@@ -482,6 +482,30 @@
       ]
     },
     {
+      "name": "HOTKEY_UNAVAILABLE",
+      "method": "POST",
+      "path": "/v1/messages",
+      "when": "Uygulama açılırken PageUp kısayolu Windows'a kaydedilemezse",
+      "headers": {
+        "Authorization": "Bearer <accessToken>",
+        "Idempotency-Key": "<kayıt başına UUID>",
+        "Content-Type": "application/json"
+      },
+      "bodies": [
+        {
+          "type": "alert",
+          "occurredAt": "2026-12-12T18:30:00+03:00",
+          "character": null,
+          "payload": {
+            "severity": "WARNING",
+            "code": 501,
+            "title": "Kısayol tuşu dinlenemiyor",
+            "detail": "Page Up başka bir program tarafından kullanılıyor olabilir"
+          }
+        }
+      ]
+    },
+    {
       "name": "UNEXPECTED",
       "method": "POST",
       "path": "/v1/messages",
